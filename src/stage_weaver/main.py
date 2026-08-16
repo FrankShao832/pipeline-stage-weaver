@@ -24,15 +24,21 @@ if str(SRC) not in sys.path:
 from stage_weaver import __version__  # noqa: E402
 
 
-def run_gui(smoke_test: bool = False) -> int:
+def run_gui(smoke_test: bool = False, reader=None) -> int:
     """Launch the StageWeaver GUI (standalone Qt process)."""
     from PySide6.QtCore import QTimer
     from PySide6.QtWidgets import QApplication
 
     from stage_weaver.ui.main_window import MainWindow
 
+    if reader is None:
+        # P1: UI is driven by Mock data until P3 connects PostgreSQL.
+        from stage_weaver.core.services.mock_data import MockAssetCatalogReader
+
+        reader = MockAssetCatalogReader()
+
     app = QApplication(sys.argv)
-    window = MainWindow()
+    window = MainWindow(reader=reader)
     window.show()
 
     if smoke_test:

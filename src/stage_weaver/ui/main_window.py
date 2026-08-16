@@ -1,4 +1,4 @@
-"""StageWeaver — main window (three-pane skeleton + status bar).
+"""StageWeaver — main window (three-pane + status bar).
 
 Layout (per user decision 2026-08-10):
     Left:   Preview
@@ -12,27 +12,24 @@ from __future__ import annotations
 from PySide6.QtWidgets import QHBoxLayout, QMainWindow, QStatusBar, QWidget
 
 from stage_weaver import __version__
+from stage_weaver.ui.styles.theme import master_stylesheet
 from stage_weaver.ui.widgets.manifest_panel import ManifestPanel
 from stage_weaver.ui.widgets.preview_panel import PreviewPanel
 from stage_weaver.ui.widgets.shot_list import ShotListPanel
-
-WINDOW_BG = "#1b1e24"
-STATUS_BG = "#232733"
-STATUS_FG = "#9aa4b2"
 
 
 class MainWindow(QMainWindow):
     """StageWeaver main window."""
 
-    def __init__(self, parent: QWidget | None = None) -> None:
+    def __init__(self, reader=None, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setWindowTitle(f"StageWeaver v{__version__}")
         self.resize(1200, 700)
         self.setMinimumSize(900, 560)
+        self.setStyleSheet(master_stylesheet())
 
         central = QWidget()
         central.setObjectName("central")
-        central.setStyleSheet(f"#central {{ background: {WINDOW_BG}; }}")
 
         layout = QHBoxLayout(central)
         layout.setContentsMargins(8, 8, 8, 8)
@@ -40,7 +37,7 @@ class MainWindow(QMainWindow):
 
         self.preview_panel = PreviewPanel()
         self.manifest_panel = ManifestPanel()
-        self.shot_list_panel = ShotListPanel()
+        self.shot_list_panel = ShotListPanel(reader)
 
         layout.addWidget(self.preview_panel, 3)
         layout.addWidget(self.manifest_panel, 4)
@@ -50,9 +47,6 @@ class MainWindow(QMainWindow):
 
         # Status bar (bottom)
         status = QStatusBar()
-        status.setStyleSheet(
-            f"QStatusBar {{ background: {STATUS_BG}; color: {STATUS_FG}; }}"
-        )
         self.setStatusBar(status)
         status.showMessage("Ready")
 

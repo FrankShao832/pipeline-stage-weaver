@@ -1,40 +1,150 @@
 """Shot list panel — right pane.
 
-Show/Seq filters + search + shot list with status badges (assembled / outdated).
-Data source: DB (PostgreSQL), not file system.
+Show/Seq filters + search + shot list table (DB driven via catalog reader).
 """
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtWidgets import (
+    QComboBox,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QTableView,
+    QVBoxLayout,
+    QWidget,
+)
 
-PANEL_BG = "#232733"
-TITLE_COLOR = "#9aa4b2"
-PLACEHOLDER_COLOR = "#5f6b7a"
+from stage_weaver.ui.models.shot_list_model import ShotListModel
+from stage_weaver.ui.styles.theme import Color
+
+PANEL_BG = Color.PANEL
+TITLE_COLOR = Color.TEXT_DIM
 
 
 class ShotListPanel(QWidget):
-    """Right pane: shot list placeholder (DB driven)."""
+    """Right pane: show/seq filters + search + shot table.
 
-    def __init__(self, parent: QWidget | None = None) -> None:
+    Emits `shot_selected(show, seq, shot_name)` for the controller.
+    """
+
+    shot_selected = Signal(str, str, str)
+    filters_changed = Signal(str, str)
+
+    def __init__(self, reader, parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self.setObjectName("shotListPanel")
+        self._reader = reader
+        self.setObjectName("panel")
         self.setStyleSheet(
-            f"#shotListPanel {{ background: {PANEL_BG}; border-radius: 4px; }}"
+            f"#panel {{ background: {PANEL_BG}; border-radius: 6px; }}"
         )
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(10, 10, 10, 10)
-        layout.setSpacing(6)
+        layout.setSpacing(8)
 
+        # Header
         title = QLabel("Shot List")
-        title.setStyleSheet(
-            f"color: {TITLE_COLOR}; font-size: 12px; font-weight: 600;"
-        )
+        title.setObjectName("panelTitle")
         layout.addWidget(title)
 
-        placeholder = QLabel("Shots of the current show / sequence")
-        placeholder.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        placeholder.setStyleSheet(f"color: {PLACEHOLDER_COLOR}; font-size: 12px;")
-        layout.addWidget(placeholder, stretch=1)
+        # Filters row: Show | Seq
+        filters = QHBoxLayout()
+        filters.setSpacing(6)
+        self.show_combo = QComboBox()
+        self.seq_combo = QComboBox()
+        self.show_combo.setMinimumWidth(110)
+        self.seq_combo.setMinimumWidth(150)
+        filters.addWidget(self.show_combo, 1)
+        filters.addWidget(self.seq_combo, 1)
+        layout.addLayout(filters)
+
+        # Search
+        self.search = QLineEdit()
+        self.search.setPlaceholderText("Search shots…")
+        self.search.setClearButtonEnabled(True)
+        layout.addWidget(self.search)
+
+        # Table
+        self.model = ShotListModel(reader)
+        self.table = QTableView()
+        self.table.setModel(self.model)
+        self.table.setSelectionBehavior(QTableView.SelectionBehavior.SelectRows)
+        self.table.setSelectionMode(QTableView.SelectionMode.SingleSelection)
+        self.table.setEditTriggers(QTableView.EditTrigger.NoEditTriggers)
+        self.table.verticalHeader().setVisible(False)
+        self.table.horizontalHeader().setStretchLastSection(True)
+        self.table.setShowGrid(False)
+        layout.addWidget(self.table, stretch=1)
+
+        # Wire up
+        self.show_combo.currentTextChanged.connect(self._on_show_changed)
+        self.seq_combo.currentTextChanged.connect(self._on_seq_changed)
+        self.search.textChanged.connect(self._apply_search)
+        self.table.selectionModel().currentRowChanged.connect(self._on_row_changed)
+
+        self._reload_shows()
+
+    # ── Public ────────────────────────────────────────────────
+
+    def reload(self) -> None:
+        """Reload shows/sequences from the reader."""
+        self._reload_shows()
+
+    def current_selection(self) -> tuple[str, str, str]:
+        show = self.show_combo.currentText()
+        seq = self.seq_combo.currentText()
+        index = self.table.currentIndex()
+        shot = self.model.shot_at(index.row()) or {}
+        return show, seq, shot.get("name", "")
+
+    # ── Internals ─────────────────────────────────────────────
+
+    def _reload_shows(self) -> None:
+        self.show_combo.blockSignals(True)
+        self.show_combo.clear()
+        shows = self._reader.list_shows()
+        for s in shows:
+            self.show_combo.addItem(s["name"])
+        self.show_combo.blockSignals(False)
+        if shows:
+            self._load_sequences(shows[0]["name"])
+
+    def _load_sequences(self, show: str) -> None:
+        self.seq_combo.blockSignals(True)
+        self.seq_combo.clear()
+        for seq in self._reader.list_sequences(show):
+            self.seq_combo.addItem(seq["name"])
+        self.seq_combo.blockSignals(False)
+        if self.seq_combo.count():
+            self._load_shots(show, self.seq_combo.currentText())
+
+    def _load_shots(self, show: str, seq: str) -> None:
+        self.model.set_show_seq(show, seq)
+        self._apply_search()
+        self.filters_changed.emit(show, seq)
+
+    def _on_show_changed(self, show: str) -> None:
+        if show:
+            self._load_sequences(show)
+
+    def _on_seq_changed(self, seq: str) -> None:
+        show = self.show_combo.currentText()
+        if show and seq:
+            self._load_shots(show, seq)
+
+    def _apply_search(self) -> None:
+        text = self.search.text().strip().lower()
+        for row in range(self.model.rowCount()):
+            shot = self.model.shot_at(row)
+            match = not text or (shot and text in shot.get("name", "").lower())
+            self.table.setRowHidden(row, not match)
+
+    def _on_row_changed(self, current, _previous) -> None:
+        if current.isValid():
+            shot = self.model.shot_at(current.row())
+            if shot:
+                show = self.show_combo.currentText()
+                seq = self.seq_combo.currentText()
+                self.shot_selected.emit(show, seq, shot["name"])
