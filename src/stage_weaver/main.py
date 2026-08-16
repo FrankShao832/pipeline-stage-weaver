@@ -1,0 +1,67 @@
+"""StageWeaver — entry point.
+
+Run directly for verification:
+    ./env/bin/python src/stage_weaver/main.py              # launch UI
+    ./env/bin/python src/stage_weaver/main.py --smoke-test # auto-quit after window creation
+    ./env/bin/python src/stage_weaver/main.py --version
+
+After `pip install -e .`, use the entry point (ADR-004 dual personality):
+    ./env/bin/stage-weaver
+    stage-weaver assemble ...   # headless CLI (cli.py TBD)
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+# Allow direct execution (python src/stage_weaver/main.py)
+SRC = Path(__file__).resolve().parent.parent
+if str(SRC) not in sys.path:
+    sys.path.insert(0, str(SRC))
+
+from stage_weaver import __version__  # noqa: E402
+
+
+def run_gui(smoke_test: bool = False) -> int:
+    """Launch the StageWeaver GUI (standalone Qt process)."""
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QApplication
+
+    from stage_weaver.ui.main_window import MainWindow
+
+    app = QApplication(sys.argv)
+    window = MainWindow()
+    window.show()
+
+    if smoke_test:
+        # Smoke test: quit right after the window is created
+        QTimer.singleShot(200, app.quit)
+
+    return app.exec()
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="stage-weaver",
+        description="StageWeaver — Shot assembler (compose shot.usda from asset manifest)",
+    )
+    parser.add_argument(
+        "--version",
+        action="version",
+        version=f"%(prog)s {__version__}",
+    )
+    parser.add_argument(
+        "--smoke-test",
+        action="store_true",
+        help="create the window then quit immediately (for verification)",
+    )
+    # ADR-004 dual personality: headless CLI subcommands (assemble / history / pin)
+    # will be dispatched here from cli.py
+    args = parser.parse_args(argv)
+    return run_gui(smoke_test=args.smoke_test)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
