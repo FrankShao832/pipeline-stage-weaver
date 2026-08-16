@@ -1,0 +1,99 @@
+"""Integration tests for PostgresAssetCatalogReader (P3W1).
+
+Requires the real asset_manager DB; skipped when unavailable.
+Asserts the shape the UI/engine depends on: 3 shows / 37 shots / 8 assets,
+plus the ADR-002 compat check (no alembic_version → ok=True + warning).
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from stage_weaver.dal.asset_reader import (
+    PostgresAssetCatalogReader,
+    create_asset_reader,
+)
+from stage_weaver.dal.database import is_db_available
+
+
+@pytest.fixture
+def pg_reader():
+    if not is_db_available():
+        pytest.skip("asset_manager DB not reachable")
+    return PostgresAssetCatalogReader()
+
+
+def test_list_shows(pg_reader):
+    shows = pg_reader.list_shows()
+    names = sorted(s["name"] for s in shows)
+    assert names == ["CyberPunk", "DragonLand", "SpaceOdyssey"]
+
+
+def test_list_sequences(pg_reader):
+    seqs = pg_reader.list_sequences("CyberPunk")
+    assert {"name": "seq001_city"} in seqs
+    assert len(seqs) == 3  # seq001_city / seq002_interior / seq003_chase
+
+
+def test_list_shots(pg_reader):
+    shots = pg_reader.list_shots("CyberPunk", "seq001_city")
+    assert any(s["name"] == "cy_city_0010" for s in shots)
+    assert shots[0]["name"] == "cy_city_0010"  # ordered by name
+
+
+def test_count_shapes(pg_reader):
+    shows = pg_reader.list_shows()
+    total_shots = 0
+    for s in shows:
+        for seq in pg_reader.list_sequences(s["name"]):
+            total_shots += len(pg_reader.list_shots(s["name"], seq["name"]))
+    assert total_shots == 37
+
+
+def test_list_assets_by_shot(pg_reader):
+    refs = pg_reader.list_assets_by_shot(
+        "CyberPunk", "seq001_city", "cy_city_0010"
+    )
+    assert len(refs) == 3
+    names = {r.name for r in refs}
+    assert names == {
+        "cy_city_0010_comp",
+        "cy_city_0010_lighting",
+        "cy_city_0010_fx",
+    }
+    for ref in refs:
+        assert ref.version_num >= 1
+        assert ref.file_path
+
+
+def test_get_latest_version(pg_reader):
+    refs = pg_reader.list_assets_by_shot(
+        "CyberPunk", "seq001_city", "cy_city_0010"
+    )
+    comp = next(r for r in refs if r.name == "cy_city_0010_comp")
+    assert pg_reader.get_latest_version(comp.id) == comp.version_num
+
+
+def test_get_shot_by_code(pg_reader):
+    shot = pg_reader.get_shot_by_code("CyberPunk", "seq001_city", "cy_city_0010")
+    assert shot is not None
+    assert shot["name"] == "cy_city_0010"
+    assert shot["frame_start"] == 1001
+    assert pg_reader.get_shot_by_code("CyberPunk", "seq001_city", "nope") is None
+
+
+def test_check_schema_compat_ok_with_warning(pg_reader):
+    ok, message = pg_reader.check_schema_compat()
+    assert ok is True
+    # ADR-002: no alembic_version → usable but flagged as unmigrated warning
+    assert "alembic_version" in message
+
+
+def test_create_asset_reader_factory_prefers_db():
+    reader = create_asset_reader(prefer_db=True)
+    if is_db_available():
+        assert isinstance(reader, PostgresAssetCatalogReader)
+    else:
+        from stage_weaver.core.services.mock_data import MockAssetCatalogReader
+
+        assert isinstance(reader, MockAssetCatalogReader)
