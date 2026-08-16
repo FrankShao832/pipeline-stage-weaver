@@ -31,12 +31,19 @@ class AssetCatalogReader(Protocol):
     def list_sequences(self, show: str) -> list[dict]: ...
     def list_shots(self, show: str, seq: str) -> list[dict]: ...
     def list_assets(self, shot_id: int) -> list[AssetRef]: ...
+    def list_assets_by_shot(self, show: str, seq: str, shot_code: str) -> list[AssetRef]: ...
     def get_latest_version(self, asset_id: int) -> int: ...
     def get_shot_by_code(self, show: str, seq: str, shot_code: str) -> dict | None: ...
     def check_schema_compat(self) -> tuple[bool, str]: ...
 
 
 # ── Mock data (aligned to real asset_manager DB, 2026-08-16) ────────────
+# assets 元组: (name, type, current_version)；current 与 latest 不一致 → outdated 徽标演示
+
+# 各资产最新版本覆盖表（默认 latest == current）
+LATEST_VERSIONS: dict[str, int] = {
+    "cy_city_0020_lighting": 2,  # current=1 < latest=2 → outdated
+}
 
 SHOWS: dict[str, dict] = {
     "CyberPunk": {
@@ -52,6 +59,7 @@ SHOWS: dict[str, dict] = {
                     ],
                     "cy_city_0020": [
                         ("cy_city_0020_comp", "comp", 2),
+                        # outdated 示例：latest=2，本清单 v1（UI 徽标演示 outdated 黄标）
                         ("cy_city_0020_lighting", "lighting", 1),
                     ],
                 },
@@ -110,6 +118,8 @@ class MockAssetCatalogReader:
     def __init__(self) -> None:
         self._shows = SHOWS
         self._asset_ids: dict[tuple[str, str], int] = {}  # (shot, name) -> id
+        self._shot_ids: dict[tuple[str, str, str], int] = {}  # (show, seq, shot) -> id
+        self._shot_id_seq = 5000
         self._id_counter = 1000
 
     # ── Catalog lookups ─────────────────────────────────────
@@ -139,20 +149,32 @@ class MockAssetCatalogReader:
         for show_data in self._shows.values():
             for seq_data in show_data["sequences"].values():
                 if shot_code in seq_data.get("assets", {}):
-                    refs = []
-                    for name, atype, nvers in seq_data["assets"][shot_code]:
-                        refs.append(
-                            AssetRef(
-                                id=self._ensure_asset_id(shot_code, name),
-                                name=name,
-                                asset_type=atype,
-                                file_path=f"/publish/mock/{name}/v{nvers:03d}/{name}_v{nvers:03d}.usd",
-                                version_num=nvers,
-                                shot_id=shot_id,
-                            )
-                        )
-                    return refs
+                    return self._assets_for(shot_code, seq_data, shot_id)
         return []
+
+    def list_assets_by_shot(self, show: str, seq: str, shot_code: str) -> list[AssetRef]:
+        """Return AssetRefs for a shot identified by show/seq/shot code."""
+        seq_data = self._shows.get(show, {}).get("sequences", {}).get(seq, {})
+        assets = seq_data.get("assets", {})
+        if shot_code not in assets:
+            return []
+        shot_id = self._ensure_shot_id(show, seq, shot_code)
+        return self._assets_for(shot_code, seq_data, shot_id)
+
+    def _assets_for(self, shot_code: str, seq_data: dict, shot_id: int) -> list[AssetRef]:
+        refs = []
+        for name, atype, nvers in seq_data.get("assets", {}).get(shot_code, []):
+            refs.append(
+                AssetRef(
+                    id=self._ensure_asset_id(shot_code, name),
+                    name=name,
+                    asset_type=atype,
+                    file_path=f"/publish/mock/{name}/v{nvers:03d}/{name}_v{nvers:03d}.usd",
+                    version_num=nvers,
+                    shot_id=shot_id,
+                )
+            )
+        return refs
 
     def get_latest_version(self, asset_id: int) -> int:
         for (shot_code, name), aid in self._asset_ids.items():
@@ -163,7 +185,7 @@ class MockAssetCatalogReader:
                             if sname == shot_code:
                                 for aname, _, nvers in assets:
                                     if aname == name:
-                                        return nvers
+                                        return LATEST_VERSIONS.get(name, nvers)
         return 1
 
     def get_shot_by_code(self, show: str, seq: str, shot_code: str) -> dict | None:
@@ -186,6 +208,13 @@ class MockAssetCatalogReader:
             self._asset_ids[key] = self._id_counter
             self._id_counter += 1
         return self._asset_ids[key]
+
+    def _ensure_shot_id(self, show: str, seq: str, shot_code: str) -> int:
+        key = (show, seq, shot_code)
+        if key not in self._shot_ids:
+            self._shot_ids[key] = self._shot_id_seq
+            self._shot_id_seq += 1
+        return self._shot_ids[key]
 
     def _shot_code_by_id(self, shot_id: int) -> str | None:
         for (shot_code, _name), aid in self._asset_ids.items():

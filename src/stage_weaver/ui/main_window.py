@@ -1,8 +1,8 @@
 """StageWeaver — main window (three-pane + status bar).
 
 Layout (per user decision 2026-08-10):
-    Left:   Preview
-    Center: Manifest  (ActionBar buttons pinned at its bottom)
+    Left:   Preview (Sdf tree)
+    Center: Manifest (ActionBar buttons pinned at its bottom)
     Right:  Shot List
     Bottom: Status bar (QMainWindow statusBar)
 """
@@ -35,8 +35,9 @@ class MainWindow(QMainWindow):
         layout.setContentsMargins(8, 8, 8, 8)
         layout.setSpacing(8)
 
+        self.reader = reader
         self.preview_panel = PreviewPanel()
-        self.manifest_panel = ManifestPanel()
+        self.manifest_panel = ManifestPanel(reader=reader)
         self.shot_list_panel = ShotListPanel(reader)
 
         layout.addWidget(self.preview_panel, 3)
@@ -49,6 +50,9 @@ class MainWindow(QMainWindow):
         status = QStatusBar()
         self.setStatusBar(status)
         status.showMessage("Ready")
+
+        # Wire shot selection → manifest (full controller wiring in W1.4)
+        self.shot_list_panel.shot_selected.connect(self._on_shot_selected)
 
         # Minimal wiring so buttons give feedback (real logic comes later)
         bar = self.manifest_panel.action_bar
@@ -67,3 +71,18 @@ class MainWindow(QMainWindow):
         bar.btn_history.clicked.connect(
             lambda: status.showMessage("History — not implemented yet", 3000)
         )
+
+    # ── Slots ────────────────────────────────────────────────
+
+    def _on_shot_selected(self, show: str, seq: str, shot: str) -> None:
+        """Load the selected shot's assets into the manifest."""
+        if self.reader is None or not (show and seq and shot):
+            self.manifest_panel.clear()
+            return
+        try:
+            refs = self.reader.list_assets_by_shot(show, seq, shot)
+        except Exception as exc:  # reader may lack the method (older mocks)
+            self.manifest_panel.clear()
+            self.statusBar().showMessage(f"Manifest load failed: {exc}", 4000)
+            return
+        self.manifest_panel.set_shot_assets(refs)
