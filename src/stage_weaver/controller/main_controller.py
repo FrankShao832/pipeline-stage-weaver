@@ -2,16 +2,21 @@
 
 Follows the Asset Manager pattern: widgets emit signals, the controller
 decides what to do (no widget-to-widget direct coupling).
+
+P2 (W2.3): the default assembler is the REAL engine (AssemblyService), not
+MockAssemblyService. Output lands in sim_root (scripts/sim_output) until P5
+when the user opts into writing the real publish root.
 """
 
 from __future__ import annotations
 
 from pathlib import Path
 
+from config.settings import get_settings
 from stage_weaver.core.domain.assembly import AssemblySpec
+from stage_weaver.core.services.assembly_service import AssemblyService
 from stage_weaver.core.services.mock_data import (
     MockAssetCatalogReader,
-    MockAssemblyService,
 )
 
 
@@ -43,7 +48,14 @@ class MainController:
     def __init__(self, window, reader=None, assembler=None) -> None:
         self.window = window
         self.reader = reader if reader is not None else MockAssetCatalogReader()
-        self.assembler = assembler if assembler is not None else MockAssemblyService()
+        if assembler is None:
+            # P2 real engine; sim_root so we never touch the real publish
+            # root before P5 (user opt-in).
+            assembler = AssemblyService(
+                reader=self.reader,
+                publish_root=get_settings().sim_root,
+            )
+        self.assembler = assembler
         self._current_shot: tuple[str, str, str] | None = None
 
     # ── Wiring ────────────────────────────────────────────────
@@ -78,26 +90,57 @@ class MainController:
             self._status("Select a shot first", 4000)
             return
         result = self.assembler.assemble(spec)
-        self._status(result.summary(), 5000)
-        # Refresh manifest pins after assemble (mock: no-op)
+        # Refresh manifest pins after assemble, then surface the result
+        # summary last so it is not immediately overwritten.
         if self._current_shot:
             self.on_shot_selected(*self._current_shot)
+        self._status(result.summary(), 5000)
 
     def on_update_version(self) -> None:
         if self._current_shot is None:
             self._status("Select a shot first", 4000)
             return
-        # P2: bump pinned versions via PinService. For now refresh manifest.
-        self.on_shot_selected(*self._current_shot)
-        self._status("Update Version — mock refresh (real logic in P2)")
+        from PySide6.QtWidgets import QMessageBox
+
+        show, seq, shot = self._current_shot
+        pins = self.assembler.pins.list_for_shot(show, seq, shot)
+        if not pins:
+            self._status("No pins yet — assemble this shot first", 4000)
+            return
+        lines = []
+        for rec in pins:
+            latest = self.reader.get_latest_version(rec.asset_id)
+            state = self.assembler.pins.evaluate(rec, latest)
+            mark = "✓" if state == "current" else "⚠"
+            lines.append(f"{mark} {rec.asset_name} v{rec.pinned_version} (latest v{latest})")
+        QMessageBox.information(
+            self.window,
+            f"Pins — {shot}",
+            "\n".join(lines) or "No pins recorded.",
+        )
 
     def on_history(self) -> None:
         from PySide6.QtWidgets import QMessageBox
 
+        records = self.assembler.history.list()
+        if not records:
+            QMessageBox.information(
+                self.window,
+                "History",
+                "No assembly runs yet (in-memory history; DB-backed in P3).",
+            )
+            return
+        lines = []
+        for r in records[-10:]:  # most recent 10
+            lines.append(
+                f"{r.created_at:%H:%M:%S} {r.shot} — {r.status} "
+                f"({r.refs_total} refs, {r.refs_missing} missing, "
+                f"{r.refs_outdated} outdated)"
+            )
         QMessageBox.information(
             self.window,
-            "History",
-            "Assembly history will appear here (memory-backed in P2, DB in P3).",
+            "Assembly History (memory)",
+            "\n".join(lines),
         )
 
     def on_open_dcc(self) -> None:

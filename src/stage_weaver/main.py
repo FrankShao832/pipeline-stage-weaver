@@ -20,6 +20,11 @@ from pathlib import Path
 SRC = Path(__file__).resolve().parent.parent
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
+# config package lives at the repo root (alongside src/); expose it for
+# the installed entry point too (config.settings used by core services).
+ROOT = SRC.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
 from stage_weaver import __version__  # noqa: E402
 

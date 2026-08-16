@@ -24,7 +24,12 @@ from stage_weaver.ui.widgets.shot_list import ShotListPanel
 class MainWindow(QMainWindow):
     """StageWeaver main window."""
 
-    def __init__(self, reader=None, parent: QWidget | None = None) -> None:
+    def __init__(
+        self,
+        reader=None,
+        assembler=None,
+        parent: QWidget | None = None,
+    ) -> None:
         super().__init__(parent)
         self.setWindowTitle(f"StageWeaver v{__version__}")
         self.resize(1200, 700)
@@ -55,5 +60,5 @@ class MainWindow(QMainWindow):
         status.showMessage("Ready")
 
         # Central controller: dependency injection + signal routing
-        self.controller = MainController(self, reader=reader)
+        self.controller = MainController(self, reader=reader, assembler=assembler)
         self.controller.connect()
