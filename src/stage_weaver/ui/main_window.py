@@ -5,6 +5,8 @@ Layout (per user decision 2026-08-10):
     Center: Manifest (ActionBar buttons pinned at its bottom)
     Right:  Shot List
     Bottom: Status bar (QMainWindow statusBar)
+
+Signal routing is centralized in MainController (no widget-to-widget calls).
 """
 
 from __future__ import annotations
@@ -12,6 +14,7 @@ from __future__ import annotations
 from PySide6.QtWidgets import QHBoxLayout, QMainWindow, QStatusBar, QWidget
 
 from stage_weaver import __version__
+from stage_weaver.controller.main_controller import MainController
 from stage_weaver.ui.styles.theme import master_stylesheet
 from stage_weaver.ui.widgets.manifest_panel import ManifestPanel
 from stage_weaver.ui.widgets.preview_panel import PreviewPanel
@@ -51,38 +54,6 @@ class MainWindow(QMainWindow):
         self.setStatusBar(status)
         status.showMessage("Ready")
 
-        # Wire shot selection → manifest (full controller wiring in W1.4)
-        self.shot_list_panel.shot_selected.connect(self._on_shot_selected)
-
-        # Minimal wiring so buttons give feedback (real logic comes later)
-        bar = self.manifest_panel.action_bar
-        bar.btn_assemble.clicked.connect(
-            lambda: status.showMessage("Assemble — not implemented yet", 3000)
-        )
-        bar.btn_update.clicked.connect(
-            lambda: status.showMessage("Update Version — not implemented yet", 3000)
-        )
-        bar.btn_open_dcc.clicked.connect(
-            lambda: status.showMessage("Open DCC — not implemented yet", 3000)
-        )
-        bar.btn_references.clicked.connect(
-            lambda: status.showMessage("View References — TD feature, not implemented yet", 3000)
-        )
-        bar.btn_history.clicked.connect(
-            lambda: status.showMessage("History — not implemented yet", 3000)
-        )
-
-    # ── Slots ────────────────────────────────────────────────
-
-    def _on_shot_selected(self, show: str, seq: str, shot: str) -> None:
-        """Load the selected shot's assets into the manifest."""
-        if self.reader is None or not (show and seq and shot):
-            self.manifest_panel.clear()
-            return
-        try:
-            refs = self.reader.list_assets_by_shot(show, seq, shot)
-        except Exception as exc:  # reader may lack the method (older mocks)
-            self.manifest_panel.clear()
-            self.statusBar().showMessage(f"Manifest load failed: {exc}", 4000)
-            return
-        self.manifest_panel.set_shot_assets(refs)
+        # Central controller: dependency injection + signal routing
+        self.controller = MainController(self, reader=reader)
+        self.controller.connect()
