@@ -20,8 +20,9 @@ from __future__ import annotations
 from functools import lru_cache
 from typing import Optional
 
-from sqlalchemy import create_engine as _sa_create_engine
+from sqlalchemy import create_engine as _sa_create_engine, text
 from sqlalchemy.engine import Engine
+from sqlalchemy.orm import Session, sessionmaker
 
 from config.settings import get_settings
 
@@ -35,6 +36,30 @@ def engine() -> Engine:
         pool_pre_ping=True,
         future=True,
     )
+
+
+@lru_cache(maxsize=1)
+def session_factory() -> sessionmaker:
+    """Lazy sessionmaker for write-side operations (repos)."""
+    return sessionmaker(bind=engine(), expire_on_commit=False)
+
+
+def new_session() -> Session:
+    """Open a write-side session (repos)."""
+    return session_factory()()
+
+
+def init_schema() -> None:
+    """Idempotently create the stage_weaver schema + tables (P3W2).
+
+    Uses CREATE SCHEMA IF NOT EXISTS + metadata.create_all — no alembic
+    (P3 decision: minimal viable; asset_manager schema stays untouched).
+    """
+    from stage_weaver.dal.models import Base
+
+    with engine().begin() as conn:
+        conn.execute(text("CREATE SCHEMA IF NOT EXISTS stage_weaver"))
+    Base.metadata.create_all(engine())
 
 
 def is_db_available(timeout: float = 2.0) -> bool:
