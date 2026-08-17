@@ -1,6 +1,9 @@
 """Sdf prim tree model — wraps a Usd.Stage as a QAbstractItemModel.
 
 P1: model + empty state (no stage yet); P2: fed by the real assembled stage.
+P4W2 fix: prim names/types are pre-cached into plain Python strings and the
+internalPointer is an int, because calling pxr C-API during QTreeView paint
+segfaults under PySide6 6.11 + usd-core 26.8 (verified 2026-08-17).
 """
 
 from __future__ import annotations
@@ -16,23 +19,25 @@ except ImportError:  # pragma: no cover — usd-core required by project deps
     Sdf = None
 
 
-class _PrimNode:
-    """Lightweight tree node wrapping a Usd.Prim."""
+class _Node:
+    """Immutable tree node: cached prim name/type + children (int ids)."""
 
-    __slots__ = ("prim", "children")
+    __slots__ = ("name", "type_name", "children")
 
-    def __init__(self, prim) -> None:
-        self.prim = prim
-        self.children: list[_PrimNode] = []
+    def __init__(self, name: str, type_name: str) -> None:
+        self.name = name
+        self.type_name = type_name
+        self.children: list[_Node] = []
 
 
 class SdfTreeModel(QAbstractItemModel):
-    """Hierarchical model of a Usd stage's prim tree."""
+    """Hierarchical model of a Usd stage's prim tree (cached, Qt-safe)."""
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
         self._stage = None
-        self._root = None
+        self._root: _Node | None = None
+        self._nodes: list[_Node] = []
 
     # ── Public API ────────────────────────────────────────────
 
@@ -40,6 +45,7 @@ class SdfTreeModel(QAbstractItemModel):
         """Set (or clear, with None) the stage shown in the tree."""
         self.beginResetModel()
         self._stage = stage
+        self._nodes = []
         self._root = self._build(stage) if stage is not None else None
         self.endResetModel()
 
@@ -50,10 +56,15 @@ class SdfTreeModel(QAbstractItemModel):
         return self._stage is not None
 
     def prim_at(self, index: QModelIndex):
-        if not index.isValid() or self._root is None:
+        """Return the Usd.Prim for an index, or None (defensive; lazy)."""
+        node = self._node_at(index)
+        if node is None or self._stage is None:
             return None
-        node = index.internalPointer()
-        return node.prim if node else None
+        path = self._path_of(node)
+        if path is None:
+            return None
+        prim = self._stage.GetPrimAtPath(path)
+        return prim if prim.IsValid() else None
 
     # ── Qt model interface ─────────────────────────────────────
 
@@ -63,33 +74,23 @@ class SdfTreeModel(QAbstractItemModel):
         node = self._node_for_parent(parent)
         if node is None or row >= len(node.children):
             return QModelIndex()
-        return self.createIndex(row, column, node.children[row])
+        child = node.children[row]
+        return self.createIndex(row, column, self._nodes.index(child))
 
     def parent(self, index: QModelIndex) -> QModelIndex:
         if not index.isValid():
             return QModelIndex()
-        node = index.internalPointer()
-        if node is None:
+        node = self._node_at(index)
+        if node is None or node is self._root:
             return QModelIndex()
-        prim = node.prim
-        parent_prim = prim.GetParent()
-        if parent_prim.IsValid() is False or parent_prim.GetPath() == Sdf.Path.absoluteRootPath():
+        parent_node = self._find_parent(self._root, node)
+        if parent_node is None or parent_node is self._root:
             return QModelIndex()
-        # Find the parent node within our tree
-        parent_node = self._find_node(self._root, parent_prim)
-        if parent_node is None:
+        grand = self._find_parent(self._root, parent_node)
+        if grand is None:
             return QModelIndex()
-        grand = parent_node.prim.GetParent()
-        if grand.IsValid() is False:
-            return QModelIndex()
-        gp_node = self._find_node(self._root, grand)
-        if gp_node is None:
-            return QModelIndex()
-        try:
-            row = gp_node.children.index(parent_node)
-        except ValueError:
-            return QModelIndex()
-        return self.createIndex(row, 0, parent_node)
+        row = grand.children.index(parent_node)
+        return self.createIndex(row, 0, self._nodes.index(parent_node))
 
     def rowCount(self, parent: QModelIndex = QModelIndex()) -> int:
         node = self._node_for_parent(parent)
@@ -99,45 +100,68 @@ class SdfTreeModel(QAbstractItemModel):
         return 1
 
     def data(self, index: QModelIndex, role: int = Qt.ItemDataRole.DisplayRole) -> Any:
-        if not index.isValid():
-            return None
-        node = index.internalPointer()
+        node = self._node_at(index)
         if node is None:
             return None
         if role == Qt.ItemDataRole.DisplayRole:
-            return node.prim.GetName()
+            return node.name
         if role == Qt.ItemDataRole.ToolTipRole:
-            return str(node.prim.GetTypeName()) if node.prim.IsValid() else ""
+            return node.type_name or ""
         return None
 
     # ── Internals ─────────────────────────────────────────────
 
-    def _node_for_parent(self, parent: QModelIndex) -> _PrimNode | None:
-        if not parent.isValid():
-            return self._root
-        node = parent.internalPointer()
-        return node if isinstance(node, _PrimNode) else None
-
-    def _build(self, stage) -> _PrimNode:
-        root = _PrimNode(None)
+    def _build(self, stage) -> _Node:
+        root = _Node("", "")
         pseudo = stage.GetPseudoRoot()
         for prim in pseudo.GetChildren():
             root.children.append(self._build_node(prim))
         return root
 
-    def _build_node(self, prim) -> _PrimNode:
-        node = _PrimNode(prim)
+    def _build_node(self, prim) -> _Node:
+        node = _Node(prim.GetName(), prim.GetTypeName())
+        self._nodes.append(node)
         for child in prim.GetChildren():
             node.children.append(self._build_node(child))
         return node
 
-    def _find_node(self, node: _PrimNode | None, prim) -> _PrimNode | None:
-        if node is None:
+    def _node_for_parent(self, parent: QModelIndex) -> _Node | None:
+        if not parent.isValid():
+            return self._root
+        return self._node_at(parent)
+
+    def _node_at(self, index: QModelIndex) -> _Node | None:
+        if not index.isValid():
             return None
-        if node.prim is not None and node.prim.GetPath() == prim.GetPath():
-            return node
+        # PySide6: createIndex(row, col, int) selects the internalId
+        # overload (internalPointer() would return None), so read it here.
+        ptr = index.internalId()
+        if 0 <= ptr < len(self._nodes):
+            return self._nodes[ptr]
+        return None
+
+    def _find_parent(self, node: _Node, target: _Node) -> _Node | None:
         for child in node.children:
-            found = self._find_node(child, prim)
+            if child is target:
+                return node
+            found = self._find_parent(child, target)
             if found is not None:
                 return found
         return None
+
+    def _path_of(self, node: _Node) -> Sdf.Path | None:
+        """Reconstruct the prim path by walking the tree (defensive)."""
+        parts = [node.name]
+        cur = node
+        while True:
+            parent = self._find_parent(self._root, cur)
+            if parent is None or parent is self._root:
+                break
+            parts.append(parent.name)
+            cur = parent
+        if not parts:
+            return None
+        path = Sdf.Path.absoluteRootPath  # class attribute in usd-core 26.8
+        for part in reversed(parts):
+            path = path.AppendChild(part)
+        return path

@@ -90,6 +90,19 @@ class MainController:
             self._status("Select a shot first", 4000)
             return
         result = self.assembler.assemble(spec)
+        # P4W2: feed the assembled stage into the left Sdf tree so the UI
+        # reflects the real engine output (was missing before).
+        if result.output_path and Path(result.output_path).exists():
+            try:
+                from pxr import Usd
+
+                stage = Usd.Stage.Open(str(result.output_path))
+                self.window.preview_panel.set_stage(stage)
+            except Exception as exc:
+                self.window.preview_panel.set_stage(None)
+                self._status(f"Stage preview failed: {exc}", 4000)
+        else:
+            self.window.preview_panel.set_stage(None)
         # Refresh manifest pins after assemble, then surface the result
         # summary last so it is not immediately overwritten.
         if self._current_shot:
