@@ -54,6 +54,14 @@ def run_gui(smoke_test: bool = False, reader=None) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+
+    # ADR-004 dual personality: headless CLI subcommands first
+    if argv and argv[0] in ("assemble", "history", "pin"):
+        from stage_weaver.cli import main as cli_main
+
+        return cli_main(argv)
+
     parser = argparse.ArgumentParser(
         prog="stage-weaver",
         description="StageWeaver — Shot assembler (compose shot.usda from asset manifest)",
@@ -68,8 +76,6 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="create the window then quit immediately (for verification)",
     )
-    # ADR-004 dual personality: headless CLI subcommands (assemble / history / pin)
-    # will be dispatched here from cli.py
     args = parser.parse_args(argv)
     return run_gui(smoke_test=args.smoke_test)
 
