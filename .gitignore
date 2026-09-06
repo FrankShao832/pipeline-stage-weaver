@@ -26,3 +26,6 @@ env/
 
 # ── 本地配置 ───────────────────────────────────────────
 .env
+
+# conda temp
+condaenv.*.requirements.txt
