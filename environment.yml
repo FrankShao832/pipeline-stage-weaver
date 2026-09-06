@@ -1,0 +1,17 @@
+# 织景 StageWeaver 环境 — conda env create -p ./env -f environment.yml
+# ADR-003: usd-core 26.8 macOS wheel 仅 cp311/cp313/cp314 → python 3.11 固定
+name: stage_weaver
+channels: [conda-forge]
+dependencies:
+  - python=3.11
+  - pip
+  - pip:
+      - usd-core>=26.8,<27
+      - pyside6>=6.5
+      - sqlalchemy>=2.0
+      - psycopg2-binary>=2.9
+      - pydantic>=2.0
+      - alembic>=1.12
+      - structlog>=24
+      - pyyaml>=6.0
+      - python-dotenv>=1.0
