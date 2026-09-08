@@ -92,11 +92,13 @@ class MainController:
         result = self.assembler.assemble(spec)
         # P4W2: feed the assembled stage into the left Sdf tree so the UI
         # reflects the real engine output (was missing before).
+        # P5: open via open_stage_latest — pxr caches layers by identifier,
+        # so a plain Open after an atomic re-publish would show stale content.
         if result.output_path and Path(result.output_path).exists():
             try:
-                from pxr import Usd
+                from stage_weaver.core.usd.stage_factory import open_stage_latest
 
-                stage = Usd.Stage.Open(str(result.output_path))
+                stage = open_stage_latest(result.output_path)
                 self.window.preview_panel.set_stage(stage)
             except Exception as exc:
                 self.window.preview_panel.set_stage(None)

@@ -270,6 +270,12 @@ def main() -> None:
     ap = argparse.ArgumentParser(description="W4.1 sim asset generator + sample scenes")
     ap.add_argument("--root", type=Path, default=None, help="生成根（默认 settings.sim_root）")
     ap.add_argument("--no-scenes", action="store_true", help="跳过场景预装配")
+    ap.add_argument(
+        "--shows",
+        nargs="*",
+        default=["CyberPunk", "DragonLand"],
+        help="仅生成这些 show 的模拟资产（默认演示 shows；RainPool 等真实项目不入 sim 数据）",
+    )
     args = ap.parse_args()
 
     root = args.root or get_settings().sim_root
@@ -277,7 +283,11 @@ def main() -> None:
     root.mkdir(parents=True, exist_ok=True)
     print(f"[sim] root = {root}")
 
-    rows = collect_assets()
+    # DB 在线时清单以真库为准，但只保留演示 shows —— RainPool 是活跃真实
+    # 项目（发布文件指向真实发布根，可能无 defaultPrim），不属于 sim 实验数据。
+    rows = [r for r in collect_assets() if r[0] in set(args.shows)]
+    print(f"[sim] 资产范围: {len(rows)} 个（{', '.join(sorted(set(r[0] for r in rows)))}）")
+
     asset_files = generate_assets(root, rows)
     scene_files = assemble_scenes(root, rows) if not args.no_scenes else []
     self_check(root, asset_files, scene_files)

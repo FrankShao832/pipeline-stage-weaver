@@ -9,13 +9,23 @@ import pytest
 
 pytest.importorskip("PySide6")
 
+from stage_weaver.core.services.assembly_service import AssemblyService  # noqa: E402
 from stage_weaver.core.services.mock_data import MockAssetCatalogReader  # noqa: E402
 from stage_weaver.ui.main_window import MainWindow  # noqa: E402
 
 
 @pytest.fixture
-def window(qtbot):
-    win = MainWindow(reader=MockAssetCatalogReader())
+def window(qtbot, tmp_path):
+    """MainWindow with an ISOLATED tmp publish root.
+
+    The controller's default assembler writes to the shared sim_root —
+    unit tests must never touch that (P5: assembly of cy_city_0010 there
+    collided with layers cached by earlier integration tests in the same
+    process). Inject an assembler rooted at a per-test tmp dir instead.
+    """
+    reader = MockAssetCatalogReader()
+    assembler = AssemblyService(reader=reader, publish_root=tmp_path / "publish")
+    win = MainWindow(reader=reader, assembler=assembler)
     qtbot.addWidget(win)
     win.show()
     return win

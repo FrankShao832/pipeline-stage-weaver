@@ -1,8 +1,13 @@
 """Integration tests for PostgresAssetCatalogReader (P3W1).
 
 Requires the real asset_manager DB; skipped when unavailable.
-Asserts the shape the UI/engine depends on: 3 shows / 37 shots / 8 assets,
-plus the ADR-002 compat check (no alembic_version → ok=True + warning).
+Asserts the shape the UI/engine depends on: the three seed shows
+(CyberPunk / DragonLand / SpaceOdyssey, 37 shots / 8 assets), plus the
+ADR-002 compat check (no alembic_version → ok=True + warning).
+
+New shows (e.g. RainPool, registered 2026-09-07) are expected additions —
+assertions target the seed shows as a subset rather than the full DB,
+so pipeline growth does not break drift detection.
 """
 
 from __future__ import annotations
@@ -15,6 +20,10 @@ from stage_weaver.dal.asset_reader import (
 )
 from stage_weaver.dal.database import is_db_available
 
+# Seed shows the engine/UI depends on. The live DB may contain more shows
+# (RainPool was added 2026-09-07); drift checks focus on these.
+SEED_SHOWS = ["CyberPunk", "DragonLand", "SpaceOdyssey"]
+
 
 @pytest.fixture
 def pg_reader():
@@ -26,7 +35,8 @@ def pg_reader():
 def test_list_shows(pg_reader):
     shows = pg_reader.list_shows()
     names = sorted(s["name"] for s in shows)
-    assert names == ["CyberPunk", "DragonLand", "SpaceOdyssey"]
+    # Seed shows must all be present; extra shows (new projects) are fine.
+    assert set(SEED_SHOWS) <= set(names)
 
 
 def test_list_sequences(pg_reader):
@@ -42,11 +52,11 @@ def test_list_shots(pg_reader):
 
 
 def test_count_shapes(pg_reader):
-    shows = pg_reader.list_shows()
+    """37 shots across the three seed shows (not counting added projects)."""
     total_shots = 0
-    for s in shows:
-        for seq in pg_reader.list_sequences(s["name"]):
-            total_shots += len(pg_reader.list_shots(s["name"], seq["name"]))
+    for show in SEED_SHOWS:
+        for seq in pg_reader.list_sequences(show):
+            total_shots += len(pg_reader.list_shots(show, seq["name"]))
     assert total_shots == 37
 
 

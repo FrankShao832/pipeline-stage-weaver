@@ -160,3 +160,69 @@ def test_assemble_unknown_shot_empty_success(service):
     assert result.success is True
     assert len(result.refs) == 0
     assert result.output_path is not None and result.output_path.exists()
+
+
+def test_assemble_fixed_path_overwrites_in_same_process(service, tmp_publish_root):
+    """P5 regression (decision 2026-09-08): re-assembling the same shot at a
+    fixed output path must succeed even when a previous stage for that path
+    is still alive in this process (pxr layer registry caches identifiers).
+
+    Previously AssemblyService used Usd.Stage.CreateNew directly on the
+    final path → "A layer already exists with identifier". Now it writes a
+    unique temp sibling and atomically replaces the fixed path.
+    """
+    _place_city_0010_assets(tmp_publish_root)
+    spec = AssemblySpec(show="CyberPunk", seq="seq001_city", shot="cy_city_0010")
+
+    result1 = service.assemble(spec)
+    assert result1.success is True
+
+    # Simulate the GUI preview: keep a stage for the output path alive.
+    from pxr import Usd
+
+    held_stage = Usd.Stage.Open(str(result1.output_path))
+    assert held_stage is not None
+
+    # Second assembly of the SAME shot while the first stage is still alive.
+    result2 = service.assemble(spec)
+    assert result2.success is True
+    assert result2.output_path == result1.output_path
+
+    # No temp residue next to the output.
+    leftovers = [p for p in result2.output_path.parent.iterdir()
+                 if p.name.startswith(f".{result2.output_path.stem}.")]
+    assert leftovers == [], f"temp residue left behind: {leftovers}"
+
+
+def test_open_stage_latest_sees_reassembled_content(service, tmp_publish_root):
+    """P5 regression: plain Usd.Stage.Open returns pxr's STALE cached layer
+    after the file on disk was atomically replaced. open_stage_latest must
+    Reload() the cached layer first so callers see the new content.
+    """
+    from pxr import Usd, UsdGeom
+
+    from stage_weaver.core.usd.stage_factory import open_stage_latest
+
+    spec = AssemblySpec(show="CyberPunk", seq="seq001_city", shot="cy_city_0010")
+
+    # First assembly: 3 assets on disk → 3 reference prims.
+    _place_city_0010_assets(tmp_publish_root)
+    result = service.assemble(spec)
+    held = Usd.Stage.Open(str(result.output_path))
+    root = held.GetPrimAtPath("/Shot/cy_city_0010")
+    assert len(root.GetChildren()) == 3
+
+    # Second assembly where an asset is now MISSING (file removed) → 2 prims.
+    canon = canonical_asset_path(
+        "CyberPunk", "cy_city_0010_fx", 2, publish_root=tmp_publish_root
+    )
+    canon.unlink()
+    service.assemble(spec)
+
+    # Plain Open would return the cached layer (3 children, stale)…
+    stale = Usd.Stage.Open(str(result.output_path))
+    assert len(stale.GetPrimAtPath("/Shot/cy_city_0010").GetChildren()) == 3
+
+    # …but open_stage_latest reloads and sees the new content (2 children).
+    fresh = open_stage_latest(str(result.output_path))
+    assert len(fresh.GetPrimAtPath("/Shot/cy_city_0010").GetChildren()) == 2

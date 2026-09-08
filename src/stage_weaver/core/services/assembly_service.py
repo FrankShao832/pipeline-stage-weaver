@@ -34,9 +34,11 @@ from stage_weaver.core.services.history_service import (
 from stage_weaver.core.services.pin_service import PinService
 from stage_weaver.core.services.shot_query_service import ShotQueryService
 from stage_weaver.core.usd.composition import add_reference, set_variant
-from stage_weaver.core.usd.layer_ops import save
 from stage_weaver.core.usd.path_utils import asset_prim_path, shot_prim_path
-from stage_weaver.core.usd.stage_factory import create_stage
+from stage_weaver.core.usd.stage_factory import (
+    create_stage_atomic,
+    publish_atomic,
+)
 
 
 class AssemblyService:
@@ -80,10 +82,18 @@ class AssemblyService:
         result.outdated = [ref for ref in refs if ref.status == "outdated"]
 
         # 4. Build the shot stage (root /Shot/{shot}, rule #1).
+        # Atomic publish: shot.usda is a derived artifact at a FIXED path,
+        # overwritten on each assembly (decision 2026-09-08). Writing to a
+        # unique temp sibling + os.replace avoids (a) half-written files and
+        # (b) pxr's "layer already exists with identifier" when the same
+        # process re-assembles a path whose layer is still cached (e.g. the
+        # GUI preview holding the previous stage).
         out_path = shot_output_path(
             spec.show, spec.seq, spec.shot, self.publish_root
         )
-        stage = create_stage(out_path, root_prim=str(shot_prim_path(spec.shot)))
+        stage, tmp_path = create_stage_atomic(
+            out_path, root_prim=str(shot_prim_path(spec.shot))
+        )
 
         # 5. Add references + apply variants for every resolvable asset.
         for ref, rp in resolved:
@@ -94,8 +104,8 @@ class AssemblyService:
             prim_path = str(asset_prim_path(spec.shot, v.asset_ref.name))
             set_variant(stage, prim_path, v.variant_set, v.variant_name)
 
-        # 6. Save + record history.
-        save(stage)
+        # 6. Save + atomically replace the fixed output path + record history.
+        publish_atomic(stage, tmp_path, out_path)
         result.output_path = out_path
         result.success = True
         result.message = (
