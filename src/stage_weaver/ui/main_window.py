@@ -1,9 +1,8 @@
 """StageWeaver — main window (three-pane + status bar).
 
-Layout (per user decision 2026-08-10):
-    Left:   Preview (Sdf tree)
-    Center: Manifest (ActionBar buttons pinned at its bottom)
-    Right:  Shot List
+Layout (per user decision 2026-08-10, + W5.1 PathBar):
+    Top:    PathBar (Show ▸ Seq ▸ Shot breadcrumb — click to navigate)
+    Below:  Left: Preview (Sdf tree) | Center: Manifest | Right: Shot List
     Bottom: Status bar (QMainWindow statusBar)
 
 Signal routing is centralized in MainController (no widget-to-widget calls).
@@ -11,12 +10,19 @@ Signal routing is centralized in MainController (no widget-to-widget calls).
 
 from __future__ import annotations
 
-from PySide6.QtWidgets import QHBoxLayout, QMainWindow, QStatusBar, QWidget
+from PySide6.QtWidgets import (
+    QHBoxLayout,
+    QMainWindow,
+    QStatusBar,
+    QVBoxLayout,
+    QWidget,
+)
 
 from stage_weaver import __version__
 from stage_weaver.controller.main_controller import MainController
 from stage_weaver.ui.styles.theme import master_stylesheet
 from stage_weaver.ui.widgets.manifest_panel import ManifestPanel
+from stage_weaver.ui.widgets.path_bar import PathBar
 from stage_weaver.ui.widgets.preview_panel import PreviewPanel
 from stage_weaver.ui.widgets.shot_list import ShotListPanel
 
@@ -39,8 +45,16 @@ class MainWindow(QMainWindow):
         central = QWidget()
         central.setObjectName("central")
 
-        layout = QHBoxLayout(central)
-        layout.setContentsMargins(8, 8, 8, 8)
+        outer = QVBoxLayout(central)
+        outer.setContentsMargins(8, 8, 8, 8)
+        outer.setSpacing(8)
+
+        # W5.1: breadcrumb path bar across the top (USD Manager address-bar model).
+        self.path_bar = PathBar()
+
+        panes = QWidget()
+        layout = QHBoxLayout(panes)
+        layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(8)
 
         self.reader = reader
@@ -51,6 +65,9 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.preview_panel, 3)
         layout.addWidget(self.manifest_panel, 4)
         layout.addWidget(self.shot_list_panel, 3)
+
+        outer.addWidget(self.path_bar)
+        outer.addWidget(panes, 1)
 
         self.setCentralWidget(central)
 

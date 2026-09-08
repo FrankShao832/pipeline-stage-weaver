@@ -5,7 +5,7 @@ Show/Seq filters + search + shot list table (DB driven via catalog reader).
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QModelIndex, Qt, Signal
 from PySide6.QtWidgets import (
     QComboBox,
     QHBoxLayout,
@@ -98,6 +98,31 @@ class ShotListPanel(QWidget):
         index = self.table.currentIndex()
         shot = self.model.shot_at(index.row()) or {}
         return show, seq, shot.get("name", "")
+
+    def retreat_to(self, level: str) -> None:
+        """PathBar up-navigation: move focus back to a shallower level.
+
+        level == "show": keep the current show, snap the sequence filter
+            back to its first item (no shot selected).
+        level == "seq":  keep show+seq, clear the shot selection.
+        level == "shot": no-op (leaf level).
+
+        Clears the shot selection and re-emits shot_selected(show, seq, "")
+        so the controller can reset the manifest / path bar.
+        """
+        if level == "show":
+            show = self.show_combo.currentText()
+            if show:
+                self._load_sequences(show)  # resets seq to first, reloads shots
+        elif level not in ("seq", "shot"):
+            return
+
+        self.table.clearSelection()
+        self.table.setCurrentIndex(QModelIndex())  # no current row
+        show = self.show_combo.currentText()
+        seq = self.seq_combo.currentText()
+        if show and seq:
+            self.shot_selected.emit(show, seq, "")
 
     # ── Internals ─────────────────────────────────────────────
 

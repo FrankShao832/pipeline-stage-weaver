@@ -64,6 +64,7 @@ class MainController:
         """Connect all UI signals to controller slots."""
         w = self.window
         w.shot_list_panel.shot_selected.connect(self.on_shot_selected)
+        w.path_bar.segment_clicked.connect(self.on_path_segment)
         bar = w.manifest_panel.action_bar
         bar.btn_assemble.clicked.connect(self.on_assemble)
         bar.btn_update.clicked.connect(self.on_update_version)
@@ -73,7 +74,29 @@ class MainController:
 
     # ── Slots ─────────────────────────────────────────────────
 
+    def on_path_segment(self, level: str) -> None:
+        """PathBar breadcrumb click: navigate back to a shallower level.
+
+        The ShotList panel handles the actual retreat (emitting an empty
+        shot name); we just clear any assembled preview state.
+        """
+        if level not in ("show", "seq", "shot"):
+            return
+        if level == "shot":
+            self._status("You are at the shot level.", 3000)
+            return
+        self.window.preview_panel.set_stage(None)
+        self.window.shot_list_panel.retreat_to(level)
+
     def on_shot_selected(self, show: str, seq: str, shot: str) -> None:
+        if not shot:
+            # Retreat / deselection: no shot in context.
+            self._current_shot = None
+            self.window.manifest_panel.clear()
+            self.window.preview_panel.set_stage(None)
+            self.window.path_bar.set_context(show, seq, "")
+            self._status(f"Show / Seq: {show} / {seq}", 3000)
+            return
         self._current_shot = (show, seq, shot)
         try:
             refs = self.reader.list_assets_by_shot(show, seq, shot)
@@ -82,6 +105,7 @@ class MainController:
             self._status(f"Manifest load failed: {exc}", 4000)
             return
         self.window.manifest_panel.set_shot_assets(refs)
+        self.window.path_bar.set_context(show, seq, shot)
         self._status(f"Loaded {len(refs)} assets for {shot}")
 
     def on_assemble(self) -> None:
@@ -159,13 +183,48 @@ class MainController:
         )
 
     def on_open_dcc(self) -> None:
-        from PySide6.QtWidgets import QMessageBox
+        """Open the current shot's assembled artifact in a DCC.
 
-        QMessageBox.information(
-            self.window,
-            "Open DCC",
-            "DCC launching is not configured yet (P5 will integrate the launcher).",
+        Two-tier strategy (user decision 2026-09-08):
+          1. Resolve a DCC executable via pipeline_hatch config and launch
+             it (subprocess). Missing file / unconfigured DCC degrades to…
+          2. …a clipboard fallback: a pxr quick-check one-liner the artist
+             can paste, plus a status message telling them why.
+        """
+        if self._current_shot is None:
+            self._status("Select a shot first", 4000)
+            return
+
+        show, seq, shot = self._current_shot
+        from stage_weaver.core.pipeline.dcc_launch import plan_launch
+        from stage_weaver.core.pipeline.paths import shot_output_path
+
+        out_path = shot_output_path(
+            show, seq, shot, publish_root=self.assembler.publish_root
         )
+        # Houdini is the primary consumer of the assembly artifact (LOPs).
+        plan = plan_launch("houdini", out_path, show=show, seq=seq, shot=shot)
+
+        if plan.source == "clipboard" and plan.clipboard_text:
+            from PySide6.QtWidgets import QApplication
+
+            QApplication.clipboard().setText(plan.clipboard_text)
+            self._status(plan.message, 7000)
+            return
+
+        if plan.command:
+            try:
+                import subprocess
+
+                subprocess.Popen(plan.command)
+            except Exception as exc:
+                self._status(f"Launch failed: {exc}", 6000)
+                return
+            self._status(plan.message, 6000)
+            return
+
+        # Degenerate plan (nothing to launch / unsupported) — surface reason.
+        self._status(plan.message or "Nothing to open.", 6000)
 
     def on_view_references(self) -> None:
         from PySide6.QtWidgets import QMessageBox
