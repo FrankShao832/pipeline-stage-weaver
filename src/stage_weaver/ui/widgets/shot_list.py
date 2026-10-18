@@ -99,6 +99,28 @@ class ShotListPanel(QWidget):
         shot = self.model.shot_at(index.row()) or {}
         return show, seq, shot.get("name", "")
 
+    def navigate_to(self, show: str, seq: str, shot: str) -> bool:
+        """Programmatic navigation (session restore / deep links).
+
+        Drives the same signal chain a user click would (filter change →
+        table reload → row selection → shot_selected). Returns True when
+        the shot row was found and selected.
+        """
+        if not (show and seq and shot):
+            return False
+        if self.show_combo.findText(show) < 0:
+            return False
+        self.show_combo.setCurrentText(show)   # → _load_sequences
+        if self.seq_combo.findText(seq) < 0:
+            return False
+        self.seq_combo.setCurrentText(seq)     # → _load_shots
+        for row in range(self.model.rowCount()):
+            s = self.model.shot_at(row) or {}
+            if s.get("name") == shot:
+                self.table.setCurrentIndex(self.model.index(row, 0))
+                return True                    # → _on_row_changed → shot_selected
+        return False
+
     def retreat_to(self, level: str) -> None:
         """PathBar up-navigation: move focus back to a shallower level.
 

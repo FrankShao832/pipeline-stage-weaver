@@ -72,6 +72,42 @@ class MainController:
         bar.btn_open_dcc.clicked.connect(self.on_open_dcc)
         bar.btn_references.clicked.connect(self.on_view_references)
 
+        # Session restore runs on the first event-loop pass (after show()),
+        # so it never blocks construction and the window is visible first.
+        from PySide6.QtCore import QTimer
+
+        QTimer.singleShot(0, self.restore_session)
+
+    def restore_session(self) -> None:
+        """Reopen where the user left off: last shot + assembled stage.
+
+        Reads the persisted session (core.session), navigates the shot list
+        through the same signal chain as a user click, and reopens the
+        assembled stage into the left Sdf tree when the artifact exists.
+        Missing shot (catalog changed) / missing artifact degrade quietly.
+        """
+        from stage_weaver.core.session import load_session
+
+        data = load_session() or {}
+        show, seq, shot = data.get("show", ""), data.get("seq", ""), data.get("shot", "")
+        if not (show and seq and shot):
+            return
+        if not self.window.shot_list_panel.navigate_to(show, seq, shot):
+            self._status(f"Session not restored: {show}/{seq}/{shot} not in catalog", 5000)
+            return
+        out = data.get("output", "")
+        if out and Path(out).exists():
+            try:
+                from stage_weaver.core.usd.stage_factory import open_stage_latest
+
+                stage = open_stage_latest(out)
+                self.window.preview_panel.set_stage(stage)
+                self._status(f"Restored session: {shot} (assembled)", 5000)
+            except Exception as exc:
+                self._status(f"Session restore: stage preview failed: {exc}", 5000)
+        else:
+            self._status(f"Restored session: {shot} (not assembled yet)", 5000)
+
     # ── Slots ─────────────────────────────────────────────────
 
     def on_path_segment(self, level: str) -> None:
@@ -121,9 +157,15 @@ class MainController:
         if result.output_path and Path(result.output_path).exists():
             try:
                 from stage_weaver.core.usd.stage_factory import open_stage_latest
+                from stage_weaver.core.session import save_session
 
                 stage = open_stage_latest(result.output_path)
                 self.window.preview_panel.set_stage(stage)
+                # Persist the working context for the next launch.
+                save_session({
+                    "show": spec.show, "seq": spec.seq, "shot": spec.shot,
+                    "output": result.output_path,
+                })
             except Exception as exc:
                 self.window.preview_panel.set_stage(None)
                 self._status(f"Stage preview failed: {exc}", 4000)
