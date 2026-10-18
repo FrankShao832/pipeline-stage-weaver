@@ -76,9 +76,12 @@ class MainWindow(QMainWindow):
         # Status bar (bottom)
         status = QStatusBar()
         self.setStatusBar(status)
-        # Persistent centered hint (e.g. empty manifest). Normal widgets are
-        # hidden while a timed showMessage() is on screen and reappear on
-        # expiry, so transient feedback and the hint never collide.
+        # Leftmost: preview empty-state hint ("No stage yet"). Normal
+        # widgets are hidden while a timed showMessage() is on screen and
+        # reappear on expiry, so transient feedback always wins.
+        self.preview_hint = QLabel("")
+        status.addWidget(self.preview_hint)
+        # Persistent centered hint (e.g. empty manifest).
         self.status_hint = QLabel("")
         self.status_hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
         status.addWidget(self.status_hint, 1)
@@ -91,3 +94,7 @@ class MainWindow(QMainWindow):
     def set_status_hint(self, text: str) -> None:
         """Set the persistent centered status-bar hint ('' hides it)."""
         self.status_hint.setText(text)
+
+    def set_preview_hint(self, text: str) -> None:
+        """Set the far-left preview empty-state hint ('' hides it)."""
+        self.preview_hint.setText(text)

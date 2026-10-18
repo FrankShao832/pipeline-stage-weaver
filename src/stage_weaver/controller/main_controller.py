@@ -20,6 +20,7 @@ from stage_weaver.core.services.mock_data import (
 )
 
 NO_ASSETS_HINT = "No published assets for this shot"
+NO_STAGE_HINT = "No stage yet — run Assemble on a shot"
 
 
 def is_db_available() -> bool:
@@ -115,6 +116,7 @@ class MainController:
             self._status("You are at the shot level.", 3000)
             return
         self.window.preview_panel.set_stage(None)
+        self.window.set_preview_hint(NO_STAGE_HINT)
         self.window.shot_list_panel.retreat_to(level)
 
     def on_shot_selected(self, show: str, seq: str, shot: str) -> None:
@@ -124,6 +126,7 @@ class MainController:
             self.window.manifest_panel.clear()
             self.window.set_status_hint("")
             self.window.preview_panel.set_stage(None)
+            self.window.set_preview_hint(NO_STAGE_HINT)
             self.window.path_bar.set_context(show, seq, "")
             self._status(f"Show / Seq: {show} / {seq}", 3000)
             return
@@ -134,6 +137,7 @@ class MainController:
             self.window.manifest_panel.clear()
             self.window.set_status_hint("")
             self.window.preview_panel.set_stage(None)
+            self.window.set_preview_hint(NO_STAGE_HINT)
             self._status(f"Manifest load failed: {exc}", 4000)
             return
         self.window.manifest_panel.set_shot_assets(refs)
@@ -144,7 +148,9 @@ class MainController:
             self.window.statusBar().clearMessage()
         else:
             self.window.set_status_hint("")
-            self._status(f"Loaded {len(refs)} assets for {shot}")
+            # Timed (not persistent): once it expires the far-left preview
+            # hint becomes visible again if this shot has no artifact.
+            self._status(f"Loaded {len(refs)} assets for {shot}", 5000)
         # Preview follows selection: assembled artifact → stage tree,
         # otherwise the empty placeholder. Last so a preview failure
         # message is not immediately overwritten by the manifest status.
@@ -293,6 +299,8 @@ class MainController:
             stage = None
             self._status(f"Preview failed: {exc}", 4000)
         self.window.preview_panel.set_stage(stage)
+        # Far-left status-bar hint mirrors the empty grid (no artifact).
+        self.window.set_preview_hint("" if stage is not None else NO_STAGE_HINT)
 
     def _current_spec(self) -> AssemblySpec | None:
         if self._current_shot is None:

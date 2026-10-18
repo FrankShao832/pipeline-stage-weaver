@@ -1,24 +1,23 @@
 """Preview panel — left pane.
 
-Phase 1 (Route C): Sdf prim structure tree + empty state.
+Phase 1 (Route C): Sdf prim structure tree. The tree stays visible even
+with no stage (an empty grid); the "No stage yet" hint lives at the far
+left of the main-window status bar (driven by MainController).
 Phase 2: Hydra viewport (future).
 """
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QLabel, QTreeView, QVBoxLayout, QWidget
 
 from stage_weaver.ui.models.sdf_tree_model import SdfTreeModel
 from stage_weaver.ui.styles.theme import Color
 
 PANEL_BG = Color.PANEL
-TITLE_COLOR = Color.TEXT_DIM
-PLACEHOLDER_COLOR = Color.TEXT_FAINT
 
 
 class PreviewPanel(QWidget):
-    """Left pane: prim tree of the assembled stage (empty state until assemble)."""
+    """Left pane: prim tree of the assembled stage (empty grid until assemble)."""
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -43,25 +42,16 @@ class PreviewPanel(QWidget):
         self.tree.setUniformRowHeights(True)
         layout.addWidget(self.tree, stretch=1)
 
-        self.placeholder = QLabel("No stage yet — run Assemble on a shot")
-        self.placeholder.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.placeholder.setStyleSheet(f"color: {PLACEHOLDER_COLOR}; font-size: 12px;")
-        layout.addWidget(self.placeholder)
-
-        self._update_empty_state()
-
     # ── Public ────────────────────────────────────────────────
 
     def set_stage(self, stage) -> None:
-        """Feed an assembled stage into the tree (None clears)."""
+        """Feed an assembled stage into the tree (None clears → empty grid).
+
+        The tree itself never hides — an unassembled shot shows an empty
+        table; the "No stage yet" hint lives in the status bar (far left).
+        """
         self.model.set_stage(stage)
-        self._update_empty_state()
         if stage is not None:
             self.tree.expandAll()
             self.tree.resizeColumnToContents(0)
             self.tree.resizeColumnToContents(1)
-
-    def _update_empty_state(self) -> None:
-        has = self.model.has_stage()
-        self.tree.setVisible(has)
-        self.placeholder.setVisible(not has)

@@ -110,19 +110,22 @@ def test_shot_click_shows_assembled_preview(window, qtbot):
     )
     assert window.preview_panel.model.has_stage()
     assert window.preview_panel.tree.isVisible()
-    assert not window.preview_panel.placeholder.isVisible()
+    # Stage present → far-left status-bar hint is empty.
+    assert window.preview_hint.text() == ""
 
 
 def test_shot_click_without_artifact_clears_preview(window, qtbot):
-    """No artifact → empty placeholder (even after viewing an assembled one)."""
+    """No artifact → empty grid stays visible (tree never hides) + hint."""
     _lay_artifact(window, "CyberPunk", "seq001_city", "cy_city_0010")
     window.shot_list_panel.shot_selected.emit(
         "CyberPunk", "seq001_city", "cy_city_0010"
     )
     assert window.preview_panel.model.has_stage()
-    # Switch to a shot with nothing assembled on disk → preview clears.
+    # Switch to a shot with nothing assembled on disk → the tree shows an
+    # empty grid (never vanishes); "No stage yet" moves to the status bar.
     window.shot_list_panel.shot_selected.emit(
         "CyberPunk", "seq003_chase", "cy_chase_0010"
     )
     assert not window.preview_panel.model.has_stage()
-    assert window.preview_panel.placeholder.isVisible()
+    assert window.preview_panel.tree.isVisible()
+    assert window.preview_hint.text() == "No stage yet — run Assemble on a shot"
