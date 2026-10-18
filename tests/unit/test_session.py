@@ -51,3 +51,11 @@ def test_overwrite_last_write_wins(session_file: Path):
     session.save_session({"shot": "a"})
     session.save_session({"shot": "b"})
     assert session.load_session() == {"shot": "b"}
+
+
+def test_session_dir_env_override(tmp_path: Path, monkeypatch):
+    """STAGE_WEAVER_SESSION_DIR relocates the session file (test isolation)."""
+    monkeypatch.setenv("STAGE_WEAVER_SESSION_DIR", str(tmp_path))
+    assert session.session_path() == tmp_path / "session.json"
+    assert session.save_session({"shot": "cy"}) is True
+    assert (tmp_path / "session.json").read_text(encoding="utf-8").find("cy") > 0
