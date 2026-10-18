@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 
+from stage_weaver import __version__ as EXPECTED_VERSION
 from stage_weaver.dal.database import is_db_available
 
 REPO = Path(__file__).resolve().parent.parent.parent
@@ -31,7 +32,8 @@ def _run(*args: str) -> subprocess.CompletedProcess:
 def test_version():
     proc = _run("--version")
     assert proc.returncode == 0
-    assert "1.0.0" in proc.stdout
+    # 锚定包内 __version__，升版本号时测试无需改动
+    assert EXPECTED_VERSION in proc.stdout
 
 
 def test_bad_subcommand_exits_2():
