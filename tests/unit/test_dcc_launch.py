@@ -86,8 +86,14 @@ def test_plan_launch_hatch_executable(
     plan = plan_launch("houdini", shot)
     assert isinstance(plan, LaunchPlan)
     assert plan.source == "hatch-config"
-    assert plan.command and plan.command[0].endswith("houdini")
-    assert plan.command[-1] == str(shot)
+    # New contract (2026-10-18): launch goes through the headless bootstrap
+    # mediator — a .usda can never be a DCC CLI positional arg (Houdini loads
+    # positional args as .hip → "invalid .hip file header").
+    cmd = plan.command
+    assert cmd[1].endswith("open_in_dcc.py")
+    assert cmd[cmd.index("--dcc") + 1] == "houdini"
+    assert cmd[cmd.index("--usd") + 1] == str(shot)
+    assert cmd[cmd.index("--dcc-exe") + 1].endswith("houdini")
 
 
 def test_plan_launch_fallback_copy(monkeypatch, tmp_path: Path):

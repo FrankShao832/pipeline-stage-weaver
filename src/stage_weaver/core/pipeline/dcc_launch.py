@@ -159,7 +159,19 @@ def plan_launch(
     exe = resolve_executable(dcc) or _which(dcc)
 
     if exe:
-        cmd = [exe, str(path)]
+        # Launch via the headless bootstrap mediator (open_in_dcc.py, run by
+        # this process's python — stdlib only). Rationale: DCC executables
+        # load CLI positional args as their NATIVE scene format (houdini →
+        # .hip, maya → .ma); passing a .usda produced "invalid .hip file
+        # header". The mediator builds a native session artifact (tmp .hip
+        # with a /stage sublayer, or tmp .ma via USD Import) referencing the
+        # assembled USD, then opens it in the GUI DCC. controller Popen()
+        # semantics unchanged.
+        mediator = Path(__file__).with_name("open_in_dcc.py")
+        cmd = [
+            sys.executable or "python3", str(mediator),
+            "--dcc", dcc, "--usd", str(path), "--dcc-exe", exe,
+        ]
         hatch_based = resolve_executable(dcc) is not None
         return LaunchPlan(
             dcc=dcc,
@@ -167,7 +179,7 @@ def plan_launch(
             file_path=str(path),
             source="hatch-config" if hatch_based else "path",
             command=cmd,
-            message=f"Launching {dcc} (executable: {exe})…",
+            message=f"Preparing {dcc} session (bootstrap)…",
         )
 
     # ── Clipboard fallback ────────────────────────────────────
