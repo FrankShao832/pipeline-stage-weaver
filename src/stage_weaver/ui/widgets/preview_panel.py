@@ -41,7 +41,6 @@ class PreviewPanel(QWidget):
         # type + [ref] marker is legible at a glance.
         self.tree.setHeaderHidden(False)
         self.tree.setUniformRowHeights(True)
-        self.tree.setAlternatingRowColors(True)
         layout.addWidget(self.tree, stretch=1)
 
         self.placeholder = QLabel("No stage yet — run Assemble on a shot")
