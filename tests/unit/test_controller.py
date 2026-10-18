@@ -9,8 +9,10 @@ import pytest
 
 pytest.importorskip("PySide6")
 
+from stage_weaver.core.pipeline.paths import shot_output_path  # noqa: E402
 from stage_weaver.core.services.assembly_service import AssemblyService  # noqa: E402
 from stage_weaver.core.services.mock_data import MockAssetCatalogReader  # noqa: E402
+from stage_weaver.core.usd.stage_factory import create_stage  # noqa: E402
 from stage_weaver.ui.main_window import MainWindow  # noqa: E402
 
 
@@ -87,3 +89,40 @@ def test_controller_uses_mock_reader_by_default(window):
     from stage_weaver.core.services.mock_data import MockAssetCatalogReader
 
     assert isinstance(window.controller.reader, MockAssetCatalogReader)
+
+
+# ── Preview follows shot selection ────────────────────────────
+
+
+def _lay_artifact(window, show: str, seq: str, shot: str) -> None:
+    """Lay down a minimal valid assembled artifact at the canonical path."""
+    out = shot_output_path(
+        show, seq, shot, publish_root=window.controller.assembler.publish_root
+    )
+    create_stage(out, root_prim="/Shot")
+
+
+def test_shot_click_shows_assembled_preview(window, qtbot):
+    """Artifact on disk → the left Sdf tree shows that shot's stage."""
+    _lay_artifact(window, "CyberPunk", "seq001_city", "cy_city_0010")
+    window.shot_list_panel.shot_selected.emit(
+        "CyberPunk", "seq001_city", "cy_city_0010"
+    )
+    assert window.preview_panel.model.has_stage()
+    assert window.preview_panel.tree.isVisible()
+    assert not window.preview_panel.placeholder.isVisible()
+
+
+def test_shot_click_without_artifact_clears_preview(window, qtbot):
+    """No artifact → empty placeholder (even after viewing an assembled one)."""
+    _lay_artifact(window, "CyberPunk", "seq001_city", "cy_city_0010")
+    window.shot_list_panel.shot_selected.emit(
+        "CyberPunk", "seq001_city", "cy_city_0010"
+    )
+    assert window.preview_panel.model.has_stage()
+    # Switch to a shot with nothing assembled on disk → preview clears.
+    window.shot_list_panel.shot_selected.emit(
+        "CyberPunk", "seq003_chase", "cy_chase_0010"
+    )
+    assert not window.preview_panel.model.has_stage()
+    assert window.preview_panel.placeholder.isVisible()

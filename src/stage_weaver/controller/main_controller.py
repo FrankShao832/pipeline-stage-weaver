@@ -83,9 +83,9 @@ class MainController:
     def restore_session(self) -> None:
         """Reopen where the user left off: last shot + assembled stage.
 
-        Reads the persisted session (core.session), navigates the shot list
-        through the same signal chain as a user click, and reopens the
-        assembled stage into the left Sdf tree when the artifact exists.
+        Reads the persisted session (core.session) and navigates the shot
+        list through the same signal chain as a user click — the preview
+        refresh rides that chain and reopens the assembled artifact.
         Missing shot (catalog changed) / missing artifact degrade quietly.
         """
         from stage_weaver.core.session import load_session
@@ -98,17 +98,8 @@ class MainController:
             self._status(f"Session not restored: {show}/{seq}/{shot} not in catalog", 5000)
             return
         out = data.get("output", "")
-        if out and Path(out).exists():
-            try:
-                from stage_weaver.core.usd.stage_factory import open_stage_latest
-
-                stage = open_stage_latest(out)
-                self.window.preview_panel.set_stage(stage)
-                self._status(f"Restored session: {shot} (assembled)", 5000)
-            except Exception as exc:
-                self._status(f"Session restore: stage preview failed: {exc}", 5000)
-        else:
-            self._status(f"Restored session: {shot} (not assembled yet)", 5000)
+        state = "assembled" if out and Path(out).exists() else "not assembled yet"
+        self._status(f"Restored session: {shot} ({state})", 5000)
 
     # ── Slots ─────────────────────────────────────────────────
 
@@ -142,6 +133,7 @@ class MainController:
         except Exception as exc:
             self.window.manifest_panel.clear()
             self.window.set_status_hint("")
+            self.window.preview_panel.set_stage(None)
             self._status(f"Manifest load failed: {exc}", 4000)
             return
         self.window.manifest_panel.set_shot_assets(refs)
@@ -153,6 +145,10 @@ class MainController:
         else:
             self.window.set_status_hint("")
             self._status(f"Loaded {len(refs)} assets for {shot}")
+        # Preview follows selection: assembled artifact → stage tree,
+        # otherwise the empty placeholder. Last so a preview failure
+        # message is not immediately overwritten by the manifest status.
+        self._refresh_preview(show, seq, shot)
 
     def on_assemble(self) -> None:
         spec = self._current_spec()
@@ -160,29 +156,17 @@ class MainController:
             self._status("Select a shot first", 4000)
             return
         result = self.assembler.assemble(spec)
-        # P4W2: feed the assembled stage into the left Sdf tree so the UI
-        # reflects the real engine output (was missing before).
-        # P5: open via open_stage_latest — pxr caches layers by identifier,
-        # so a plain Open after an atomic re-publish would show stale content.
         if result.output_path and Path(result.output_path).exists():
-            try:
-                from stage_weaver.core.usd.stage_factory import open_stage_latest
-                from stage_weaver.core.session import save_session
+            # Persist the working context for the next launch.
+            from stage_weaver.core.session import save_session
 
-                stage = open_stage_latest(result.output_path)
-                self.window.preview_panel.set_stage(stage)
-                # Persist the working context for the next launch.
-                save_session({
-                    "show": spec.show, "seq": spec.seq, "shot": spec.shot,
-                    "output": result.output_path,
-                })
-            except Exception as exc:
-                self.window.preview_panel.set_stage(None)
-                self._status(f"Stage preview failed: {exc}", 4000)
-        else:
-            self.window.preview_panel.set_stage(None)
-        # Refresh manifest pins after assemble, then surface the result
-        # summary last so it is not immediately overwritten.
+            save_session({
+                "show": spec.show, "seq": spec.seq, "shot": spec.shot,
+                "output": result.output_path,
+            })
+        # Manifest pins + preview refresh ride on_shot_selected (preview
+        # reads the canonical artifact path — single source of truth), then
+        # the result summary is surfaced last so it is not overwritten.
         if self._current_shot:
             self.on_shot_selected(*self._current_shot)
         self._status(result.summary(), 5000)
@@ -288,6 +272,27 @@ class MainController:
         )
 
     # ── Helpers ───────────────────────────────────────────────
+
+    def _refresh_preview(self, show: str, seq: str, shot: str) -> None:
+        """Preview mirrors the disk: assembled artifact → stage tree, else empty.
+
+        Reads the canonical output path — the same convention the assembler
+        writes to — so re-selecting a shot always shows the latest published
+        artifact. open_stage_latest reloads the pxr layer registry entry,
+        avoiding stale content after an atomic re-publish (P5 lesson).
+        """
+        from stage_weaver.core.pipeline.paths import shot_output_path
+        from stage_weaver.core.usd.stage_factory import open_stage_latest
+
+        out_path = shot_output_path(
+            show, seq, shot, publish_root=self.assembler.publish_root
+        )
+        try:
+            stage = open_stage_latest(out_path)  # None when not assembled yet
+        except Exception as exc:
+            stage = None
+            self._status(f"Preview failed: {exc}", 4000)
+        self.window.preview_panel.set_stage(stage)
 
     def _current_spec(self) -> AssemblySpec | None:
         if self._current_shot is None:
