@@ -19,6 +19,8 @@ from stage_weaver.core.services.mock_data import (
     MockAssetCatalogReader,
 )
 
+NO_ASSETS_HINT = "No published assets for this shot"
+
 
 def is_db_available() -> bool:
     """Probe whether the real asset_manager PostgreSQL DB is reachable.
@@ -129,6 +131,7 @@ class MainController:
             # Retreat / deselection: no shot in context.
             self._current_shot = None
             self.window.manifest_panel.clear()
+            self.window.set_status_hint("")
             self.window.preview_panel.set_stage(None)
             self.window.path_bar.set_context(show, seq, "")
             self._status(f"Show / Seq: {show} / {seq}", 3000)
@@ -138,11 +141,18 @@ class MainController:
             refs = self.reader.list_assets_by_shot(show, seq, shot)
         except Exception as exc:
             self.window.manifest_panel.clear()
+            self.window.set_status_hint("")
             self._status(f"Manifest load failed: {exc}", 4000)
             return
         self.window.manifest_panel.set_shot_assets(refs)
         self.window.path_bar.set_context(show, seq, shot)
-        self._status(f"Loaded {len(refs)} assets for {shot}")
+        if not refs:
+            # Empty manifest → persistent centered hint in the status bar.
+            self.window.set_status_hint(NO_ASSETS_HINT)
+            self.window.statusBar().clearMessage()
+        else:
+            self.window.set_status_hint("")
+            self._status(f"Loaded {len(refs)} assets for {shot}")
 
     def on_assemble(self) -> None:
         spec = self._current_spec()

@@ -43,6 +43,7 @@ def test_initial_state(window):
     assert window.manifest_panel.table.isVisible()
     assert window.manifest_panel.placeholder.isVisible()
     assert "Select a shot" in window.manifest_panel.placeholder.text()
+    assert window.status_hint.text() == ""
 
 
 def test_select_shot_fills_manifest(window, qtbot):
@@ -51,16 +52,20 @@ def test_select_shot_fills_manifest(window, qtbot):
     panel.seq_combo.setCurrentText("seq001_city")
     panel.shot_selected.emit("CyberPunk", "seq001_city", "cy_city_0010")
     assert window.manifest_panel.model.rowCount() == 3
+    assert window.status_hint.text() == ""
 
 
 def test_select_shot_without_assets_keeps_table(window, qtbot):
-    """Empty shot → table stays visible as an empty grid; hint says no assets."""
+    """Empty shot → empty grid stays; 'no assets' hint lives in the
+    status bar (centered), not in the manifest panel."""
     panel = window.shot_list_panel
     panel.shot_selected.emit("CyberPunk", "seq003_chase", "cy_chase_0010")
     assert window.manifest_panel.model.rowCount() == 0
     assert window.manifest_panel.table.isVisible()
-    assert window.manifest_panel.placeholder.isVisible()
-    assert "No published assets" in window.manifest_panel.placeholder.text()
+    assert not window.manifest_panel.placeholder.isVisible()
+    assert window.status_hint.text() == "No published assets for this shot"
+    # showMessage("Ready") hides normal status widgets; clearMessage reveals it
+    assert window.status_hint.isVisible()
 
 
 def test_assemble_updates_status(window, qtbot):

@@ -10,8 +10,10 @@ Signal routing is centralized in MainController (no widget-to-widget calls).
 
 from __future__ import annotations
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QHBoxLayout,
+    QLabel,
     QMainWindow,
     QStatusBar,
     QVBoxLayout,
@@ -74,8 +76,18 @@ class MainWindow(QMainWindow):
         # Status bar (bottom)
         status = QStatusBar()
         self.setStatusBar(status)
+        # Persistent centered hint (e.g. empty manifest). Normal widgets are
+        # hidden while a timed showMessage() is on screen and reappear on
+        # expiry, so transient feedback and the hint never collide.
+        self.status_hint = QLabel("")
+        self.status_hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        status.addWidget(self.status_hint, 1)
         status.showMessage("Ready")
 
         # Central controller: dependency injection + signal routing
         self.controller = MainController(self, reader=reader, assembler=assembler)
         self.controller.connect()
+
+    def set_status_hint(self, text: str) -> None:
+        """Set the persistent centered status-bar hint ('' hides it)."""
+        self.status_hint.setText(text)

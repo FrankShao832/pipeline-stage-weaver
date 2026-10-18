@@ -24,7 +24,6 @@ PANEL_BG = Color.PANEL
 TITLE_COLOR = Color.TEXT_DIM
 PLACEHOLDER_COLOR = Color.TEXT_FAINT
 HINT_NO_SHOT = "Select a shot to load its asset manifest"
-HINT_NO_ASSETS = "No published assets for this shot"
 
 
 class ManifestPanel(QWidget):
@@ -91,10 +90,11 @@ class ManifestPanel(QWidget):
 
     def _update_empty_state(self) -> None:
         """The table is never hidden — an empty shot shows an empty grid.
-        Only the hint below adapts: no shot selected vs. shot without assets."""
-        empty = self.model.rowCount() == 0
-        self.placeholder.setText(HINT_NO_ASSETS if self._shot_loaded else HINT_NO_SHOT)
-        self.placeholder.setVisible(empty)
+        The in-panel hint only covers 'no shot selected'; 'no published
+        assets' is a persistent centered hint in the status bar instead."""
+        self.placeholder.setVisible(
+            self.model.rowCount() == 0 and not self._shot_loaded
+        )
 
 
 class _BadgeDelegate(QStyledItemDelegate):
