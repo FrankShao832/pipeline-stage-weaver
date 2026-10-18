@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Stage Weaver
+Comment=USD shot assembler
+GenericName=USD Shot Assembler
+Exec=/usr/bin/python3 /srv/share/dev/tools/usd/stage_weaver/launcher/launch.py
+Terminal=false
+Categories=Development;Graphics;
+StartupNotify=true
