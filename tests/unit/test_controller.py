@@ -15,14 +15,18 @@ from stage_weaver.ui.main_window import MainWindow  # noqa: E402
 
 
 @pytest.fixture
-def window(qtbot, tmp_path):
-    """MainWindow with an ISOLATED tmp publish root.
+def window(qtbot, tmp_path, monkeypatch):
+    """MainWindow with an ISOLATED tmp publish root + session dir.
 
     The controller's default assembler writes to the shared sim_root —
     unit tests must never touch that (P5: assembly of cy_city_0010 there
     collided with layers cached by earlier integration tests in the same
     process). Inject an assembler rooted at a per-test tmp dir instead.
+    Session restore reads the REAL per-user session.json on the first
+    event-loop pass — once a real assembly exists there it would pollute
+    every test, so redirect STAGE_WEAVER_SESSION_DIR to tmp.
     """
+    monkeypatch.setenv("STAGE_WEAVER_SESSION_DIR", str(tmp_path / "session"))
     reader = MockAssetCatalogReader()
     assembler = AssemblyService(reader=reader, publish_root=tmp_path / "publish")
     win = MainWindow(reader=reader, assembler=assembler)
@@ -35,6 +39,10 @@ def test_initial_state(window):
     # Shot list populated from Mock (3 shows loaded, first show selected)
     assert window.shot_list_panel.show_combo.count() == 3
     assert window.manifest_panel.model.rowCount() == 0
+    # Empty manifest → empty grid stays visible, hint prompts shot selection
+    assert window.manifest_panel.table.isVisible()
+    assert window.manifest_panel.placeholder.isVisible()
+    assert "Select a shot" in window.manifest_panel.placeholder.text()
 
 
 def test_select_shot_fills_manifest(window, qtbot):
@@ -45,11 +53,14 @@ def test_select_shot_fills_manifest(window, qtbot):
     assert window.manifest_panel.model.rowCount() == 3
 
 
-def test_select_shot_without_assets_clears(window, qtbot):
+def test_select_shot_without_assets_keeps_table(window, qtbot):
+    """Empty shot → table stays visible as an empty grid; hint says no assets."""
     panel = window.shot_list_panel
     panel.shot_selected.emit("CyberPunk", "seq003_chase", "cy_chase_0010")
     assert window.manifest_panel.model.rowCount() == 0
+    assert window.manifest_panel.table.isVisible()
     assert window.manifest_panel.placeholder.isVisible()
+    assert "No published assets" in window.manifest_panel.placeholder.text()
 
 
 def test_assemble_updates_status(window, qtbot):

@@ -23,6 +23,8 @@ from stage_weaver.ui.widgets.status_badge import StatusBadge
 PANEL_BG = Color.PANEL
 TITLE_COLOR = Color.TEXT_DIM
 PLACEHOLDER_COLOR = Color.TEXT_FAINT
+HINT_NO_SHOT = "Select a shot to load its asset manifest"
+HINT_NO_ASSETS = "No published assets for this shot"
 
 
 class ManifestPanel(QWidget):
@@ -63,7 +65,7 @@ class ManifestPanel(QWidget):
         self.table.setItemDelegateForColumn(4, self._badge_delegate)
         layout.addWidget(self.table, stretch=1)
 
-        self.placeholder = QLabel("Select a shot to load its asset manifest")
+        self.placeholder = QLabel(HINT_NO_SHOT)
         self.placeholder.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.placeholder.setStyleSheet(f"color: {PLACEHOLDER_COLOR}; font-size: 12px;")
         layout.addWidget(self.placeholder)
@@ -71,23 +73,28 @@ class ManifestPanel(QWidget):
         self.action_bar = ActionBar()
         layout.addWidget(self.action_bar)
 
+        self._shot_loaded = False
         self._update_empty_state()
 
     # ── Public ────────────────────────────────────────────────
 
     def set_shot_assets(self, refs) -> None:
         """Populate the manifest for a shot (list of AssetRef)."""
+        self._shot_loaded = True
         self.model.set_assets(refs)
         self._update_empty_state()
 
     def clear(self) -> None:
+        self._shot_loaded = False
         self.model.set_assets([])
         self._update_empty_state()
 
     def _update_empty_state(self) -> None:
-        has = self.model.rowCount() > 0
-        self.table.setVisible(has)
-        self.placeholder.setVisible(not has)
+        """The table is never hidden — an empty shot shows an empty grid.
+        Only the hint below adapts: no shot selected vs. shot without assets."""
+        empty = self.model.rowCount() == 0
+        self.placeholder.setText(HINT_NO_ASSETS if self._shot_loaded else HINT_NO_SHOT)
+        self.placeholder.setVisible(empty)
 
 
 class _BadgeDelegate(QStyledItemDelegate):
