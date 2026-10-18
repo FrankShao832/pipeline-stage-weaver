@@ -22,11 +22,12 @@ except ImportError:  # pragma: no cover — usd-core required by project deps
 class _Node:
     """Immutable tree node: cached prim name/type + children (int ids)."""
 
-    __slots__ = ("name", "type_name", "children")
+    __slots__ = ("name", "type_name", "is_ref", "children")
 
-    def __init__(self, name: str, type_name: str) -> None:
+    def __init__(self, name: str, type_name: str, is_ref: bool = False) -> None:
         self.name = name
         self.type_name = type_name
+        self.is_ref = is_ref
         self.children: list[_Node] = []
 
 
@@ -97,14 +98,27 @@ class SdfTreeModel(QAbstractItemModel):
         return 0 if node is None else len(node.children)
 
     def columnCount(self, parent: QModelIndex = QModelIndex()) -> int:
-        return 1
+        return 2
+
+    def headerData(self, section: int, orientation: Qt.Orientation, role: int = Qt.ItemDataRole.DisplayRole):
+        if orientation == Qt.Orientation.Horizontal and role == Qt.ItemDataRole.DisplayRole:
+            return ("Prim", "Type")[section]
+        return None
 
     def data(self, index: QModelIndex, role: int = Qt.ItemDataRole.DisplayRole) -> Any:
         node = self._node_at(index)
         if node is None:
             return None
         if role == Qt.ItemDataRole.DisplayRole:
-            return node.name
+            if index.column() == 0:
+                return node.name
+            # Column 1: composed type. For a typeless prim carrying authored
+            # references this resolves the referenced asset's type (Cube,
+            # Sphere, Cylinder …) — same source usdview's Type column uses.
+            # PrimTypeInfo is read at build time into _Node; paint never
+            # touches pxr (segfault rule, 2026-08-17).
+            label = node.type_name or "-"
+            return f"{label}  [ref]" if node.is_ref else label
         if role == Qt.ItemDataRole.ToolTipRole:
             return node.type_name or ""
         return None
@@ -119,7 +133,14 @@ class SdfTreeModel(QAbstractItemModel):
         return root
 
     def _build_node(self, prim) -> _Node:
-        node = _Node(prim.GetName(), prim.GetTypeName())
+        # Composed type (resolves typeless reference prims to their asset's
+        # type); falls back to authored type for older usd-core layouts.
+        try:
+            type_name = prim.GetPrimTypeInfo().GetTypeName()
+        except Exception:
+            type_name = prim.GetTypeName()
+        is_ref = bool(prim.HasAuthoredReferences())
+        node = _Node(prim.GetName(), type_name, is_ref)
         self._nodes.append(node)
         for child in prim.GetChildren():
             node.children.append(self._build_node(child))

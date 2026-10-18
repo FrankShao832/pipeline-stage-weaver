@@ -37,8 +37,11 @@ class PreviewPanel(QWidget):
         self.tree.setObjectName("sdfTree")
         self.model = SdfTreeModel(self)
         self.tree.setModel(self.model)
-        self.tree.setHeaderHidden(True)
+        # Two columns (Prim | Type): keep the header visible so the composed
+        # type + [ref] marker is legible at a glance.
+        self.tree.setHeaderHidden(False)
         self.tree.setUniformRowHeights(True)
+        self.tree.setAlternatingRowColors(True)
         layout.addWidget(self.tree, stretch=1)
 
         self.placeholder = QLabel("No stage yet — run Assemble on a shot")
@@ -54,6 +57,10 @@ class PreviewPanel(QWidget):
         """Feed an assembled stage into the tree (None clears)."""
         self.model.set_stage(stage)
         self._update_empty_state()
+        if stage is not None:
+            self.tree.expandAll()
+            self.tree.resizeColumnToContents(0)
+            self.tree.resizeColumnToContents(1)
 
     def _update_empty_state(self) -> None:
         has = self.model.has_stage()
