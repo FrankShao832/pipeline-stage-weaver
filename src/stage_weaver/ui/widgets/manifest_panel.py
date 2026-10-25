@@ -2,12 +2,18 @@
 
 Shows the current shot's asset manifest (asset table + status badges);
 the ActionBar (operation buttons) is pinned to the bottom of this panel.
+
+Column policy (shared by all three panes): one column stretches, the rest
+size to their content, long text elides instead of wrapping, and every cell
+has a full-text tooltip. Files paths elide in the MIDDLE here so both the
+publish root and the leaf name stay readable.
 """
 
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
+    QHeaderView,
     QLabel,
     QStyledItemDelegate,
     QTableView,
@@ -50,18 +56,25 @@ class ManifestPanel(QWidget):
         self.table.setSelectionMode(QTableView.SelectionMode.SingleSelection)
         self.table.setEditTriggers(QTableView.EditTrigger.NoEditTriggers)
         self.table.verticalHeader().setVisible(False)
-        self.table.horizontalHeader().setStretchLastSection(True)
         self.table.setShowGrid(False)
-        self.table.setColumnWidth(0, 180)
-        self.table.setColumnWidth(1, 80)
-        self.table.setColumnWidth(2, 64)
-        self.table.setColumnWidth(3, 64)
-        self.table.setColumnWidth(4, 80)
-        # Delegate for Status column → colored badge
-        from PySide6.QtWidgets import QStyledItemDelegate
+        # Never wrap: a wrapped path doubles the row height and still scrolls.
+        self.table.setWordWrap(False)
+        self.table.setTextElideMode(Qt.TextElideMode.ElideRight)
 
+        header = self.table.horizontalHeader()
+        header.setStretchLastSection(False)
+        # Name | Type | Version | Latest | Status → size to content,
+        # Path → takes the remaining width (the one stretchable column).
+        for col in (1, 2, 3, 4):
+            header.setSectionResizeMode(col, QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Interactive)
+        header.setSectionResizeMode(5, QHeaderView.ResizeMode.Stretch)
+        self.table.setColumnWidth(0, 190)
+
+        # Delegate for Status column → colored badge; Path → middle elide.
         self._badge_delegate = _BadgeDelegate(self.table)
         self.table.setItemDelegateForColumn(4, self._badge_delegate)
+        self.table.setItemDelegateForColumn(5, _PathDelegate(self.table))
         layout.addWidget(self.table, stretch=1)
 
         self.placeholder = QLabel(HINT_NO_SHOT)
@@ -95,6 +108,14 @@ class ManifestPanel(QWidget):
         self.placeholder.setVisible(
             self.model.rowCount() == 0 and not self._shot_loaded
         )
+
+
+class _PathDelegate(QStyledItemDelegate):
+    """Path column: elide in the MIDDLE (both the root and the leaf matter)."""
+
+    def initStyleOption(self, option, index) -> None:
+        super().initStyleOption(option, index)
+        option.textElideMode = Qt.TextElideMode.ElideMiddle
 
 
 class _BadgeDelegate(QStyledItemDelegate):

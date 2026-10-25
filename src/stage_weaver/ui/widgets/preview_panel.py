@@ -11,7 +11,15 @@ from __future__ import annotations
 
 from PySide6.QtCore import QModelIndex, QPoint, Qt
 from PySide6.QtGui import QCursor, QGuiApplication
-from PySide6.QtWidgets import QLabel, QMenu, QToolTip, QTreeView, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QHeaderView,
+    QLabel,
+    QMenu,
+    QToolTip,
+    QTreeView,
+    QVBoxLayout,
+    QWidget,
+)
 
 from stage_weaver.ui.models.sdf_tree_model import SdfTreeModel
 from stage_weaver.ui.styles.theme import Color
@@ -43,6 +51,13 @@ class PreviewPanel(QWidget):
         # type + [ref] marker is legible at a glance.
         self.tree.setHeaderHidden(False)
         self.tree.setUniformRowHeights(True)
+        self.tree.setTextElideMode(Qt.TextElideMode.ElideRight)
+        # Column policy: prim name stretches, type sizes to content — so the
+        # pane never needs a horizontal scrollbar and "[ref]" stays readable.
+        header = self.tree.header()
+        header.setStretchLastSection(False)
+        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
         # Copying lives on the context menu: QTreeView already owns
         # double-click for expand/collapse, so a double-click copy would
         # fight that gesture (and stay undiscoverable).
@@ -61,8 +76,9 @@ class PreviewPanel(QWidget):
         self.model.set_stage(stage)
         if stage is not None:
             self.tree.expandAll()
-            self.tree.resizeColumnToContents(0)
-            self.tree.resizeColumnToContents(1)
+            # Column widths are owned by the resize modes above; calling
+            # resizeColumnToContents here would override the stretch and push
+            # the pane back into a horizontal scrollbar (fixed 2026-10-24).
 
     # ── Context menu (copy path) ──────────────────────────────
 

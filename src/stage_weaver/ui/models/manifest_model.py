@@ -89,6 +89,14 @@ class ManifestModel(QAbstractTableModel):
                 return self.status_of(ref)
             if col == 5:
                 return ref.file_path
+        if role == Qt.ItemDataRole.ToolTipRole:
+            # Paths and names elide in a narrow pane — the tooltip is where the
+            # full value stays reachable (column policy, 2026-10-24).
+            if col == 5:
+                return ref.file_path or "no published file on record"
+            if col == 0:
+                return ref.name
+            return self.data(index, Qt.ItemDataRole.DisplayRole)
         if role == Qt.ItemDataRole.TextAlignmentRole and col in (2, 3, 4):
             return int(Qt.AlignmentFlag.AlignCenter)
         return None

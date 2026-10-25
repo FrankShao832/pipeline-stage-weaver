@@ -63,6 +63,11 @@ class ShotListModel(QAbstractTableModel):
             if col == 2:
                 # Placeholder until PinService exists (P2); real status in W1.4
                 return ""
+        if role == Qt.ItemDataRole.ToolTipRole:
+            # Shot names elide in a narrow pane; keep the full name reachable.
+            name = shot.get("name", "")
+            span = f"{shot.get('frame_start', '')}–{shot.get('frame_end', '')}"
+            return f"{name}\nFrames {span}"
         if role == Qt.ItemDataRole.ForegroundRole and col == 0:
             return Qt.GlobalColor.white
         return None
