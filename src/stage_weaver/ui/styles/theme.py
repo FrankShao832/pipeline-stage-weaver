@@ -175,8 +175,44 @@ def _status_qss() -> str:
     """
 
 
+def _menu_qss() -> str:
+    """Context menus (right-click on the preview tree, future row menus)."""
+    return f"""
+    QMenu {{
+        background: {Color.PANEL_ALT};
+        color: {Color.TEXT};
+        border: 1px solid {Color.BORDER};
+        border-radius: 4px;
+        padding: 4px;
+    }}
+    QMenu::item {{
+        padding: 5px 18px 5px 12px;
+        border-radius: 3px;
+    }}
+    QMenu::item:selected {{
+        background: {Color.SELECT_BG};
+        color: {Color.SELECT_TEXT};
+    }}
+    QMenu::item:disabled {{
+        color: {Color.TEXT_FAINT};
+    }}
+    QMenu::separator {{
+        height: 1px;
+        background: {Color.BORDER};
+        margin: 4px 6px;
+    }}
+    """
+
+
 def master_stylesheet() -> str:
     """Assemble the full application stylesheet."""
     return "\n".join(
-        [_base_qss(), _panel_qss(), _input_qss(), _button_qss(), _status_qss()]
+        [
+            _base_qss(),
+            _panel_qss(),
+            _input_qss(),
+            _button_qss(),
+            _status_qss(),
+            _menu_qss(),
+        ]
     )

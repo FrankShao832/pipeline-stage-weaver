@@ -27,6 +27,13 @@ except ImportError:  # pragma: no cover — usd-core required by project deps
     Sdf = None
 
 
+def _absolute_identifier(identifier: str) -> str:
+    """Absolutise an on-disk layer identifier for display ("anon:"/"http://" pass)."""
+    if not identifier or identifier.startswith("anon:") or "://" in identifier:
+        return identifier
+    return str(Path(identifier).absolute())
+
+
 class _Node:
     """Tree node: cached name/type/path/tooltip + children.
 
@@ -77,7 +84,7 @@ class SdfTreeModel(QAbstractItemModel):
         self._root = None
         if stage is not None:
             try:
-                self._file_path = stage.GetRootLayer().identifier
+                self._file_path = _absolute_identifier(stage.GetRootLayer().identifier)
             except Exception:
                 self._file_path = ""
             self._root = self._build(stage)
@@ -88,6 +95,19 @@ class SdfTreeModel(QAbstractItemModel):
 
     def has_stage(self) -> bool:
         return self._stage is not None
+
+    def path_for(self, index: QModelIndex) -> str:
+        """Composed prim path of a row ("" when the row carries none).
+
+        Pure Python — safe to call from any UI callback, including ones that
+        run while a view is repainting (segfault rule, 2026-08-17).
+        """
+        node = self._node_at(index)
+        return "" if node is None else node.path
+
+    def file_path(self) -> str:
+        """Absolute path of the stage's root layer ("" when there is no stage)."""
+        return self._file_path
 
     def prim_at(self, index: QModelIndex):
         """Return the Usd.Prim for an index, or None (defensive; lazy)."""
