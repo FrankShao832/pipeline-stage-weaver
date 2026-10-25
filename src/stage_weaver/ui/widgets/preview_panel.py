@@ -3,24 +3,27 @@
 Phase 1 (Route C): Sdf prim structure tree. The tree stays visible even
 with no stage (an empty grid); the "No stage yet" hint lives at the far
 left of the main-window status bar (driven by MainController).
-Right-click a row to copy its prim path (or the artifact's file path).
+Right-click a row to copy its prim path / the artifact's file path, to open
+the artifact in usdview, or to reveal it in the file manager.
 Phase 2: Hydra viewport (future).
 """
 
 from __future__ import annotations
 
-from PySide6.QtCore import QModelIndex, QPoint, Qt
-from PySide6.QtGui import QCursor, QGuiApplication
+from pathlib import Path
+
+from PySide6.QtCore import QModelIndex, QPoint, Qt, Signal
+from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (
     QHeaderView,
     QLabel,
     QMenu,
-    QToolTip,
     QTreeView,
     QVBoxLayout,
     QWidget,
 )
 
+from stage_weaver.core.pipeline import platform_open
 from stage_weaver.ui.models.sdf_tree_model import SdfTreeModel
 from stage_weaver.ui.styles.theme import Color
 
@@ -29,6 +32,9 @@ PANEL_BG = Color.PANEL
 
 class PreviewPanel(QWidget):
     """Left pane: prim tree of the assembled stage (empty grid until assemble)."""
+
+    #: Transient user feedback → main window status bar (Controller-free).
+    message = Signal(str)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -90,7 +96,11 @@ class PreviewPanel(QWidget):
         menu.exec(self.tree.viewport().mapToGlobal(pos))
 
     def build_context_menu(self, index: QModelIndex) -> QMenu:
-        """Right-click menu for one row (public: the test seam for its actions)."""
+        """Right-click menu for one row (public: the test seam for its actions).
+
+        Copying is per row; opening/revealing acts on the artifact behind the
+        tree, so those two are enabled purely by file availability.
+        """
         menu = QMenu(self.tree)
         prim_act = menu.addAction("Copy Prim Path")
         prim_act.setEnabled(bool(self.model.path_for(index)))
@@ -98,6 +108,17 @@ class PreviewPanel(QWidget):
         file_act = menu.addAction("Copy File Path")
         file_act.setEnabled(bool(self.model.file_path()))
         file_act.triggered.connect(self.copy_file_path)
+
+        menu.addSeparator()
+        artifact = self.model.file_path()
+        on_disk = bool(artifact) and Path(artifact).exists()
+
+        usd_act = menu.addAction("Open in usdview")
+        usd_act.setEnabled(on_disk and platform_open.find_usdview() is not None)
+        usd_act.triggered.connect(self.open_artifact_in_usdview)
+        reveal_act = menu.addAction(platform_open.reveal_label())
+        reveal_act.setEnabled(on_disk)
+        reveal_act.triggered.connect(self.reveal_artifact)
         return menu
 
     def copy_prim_path(self, index: QModelIndex) -> str:
@@ -114,6 +135,18 @@ class PreviewPanel(QWidget):
             self._copy(text)
         return text
 
+    def open_artifact_in_usdview(self) -> tuple[bool, str]:
+        """Launch usdview on the artifact (result echoed to the status bar)."""
+        ok, msg = platform_open.open_in_usdview(self.model.file_path())
+        self.message.emit(msg)
+        return ok, msg
+
+    def reveal_artifact(self) -> tuple[bool, str]:
+        """Reveal the artifact in the platform file manager."""
+        ok, msg = platform_open.reveal(self.model.file_path())
+        self.message.emit(msg)
+        return ok, msg
+
     def _copy(self, text: str) -> None:
         QGuiApplication.clipboard().setText(text)
-        QToolTip.showText(QCursor.pos(), f"Copied: {text}")
+        self.message.emit(f"Copied: {text}")

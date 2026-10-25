@@ -87,6 +87,13 @@ class MainWindow(QMainWindow):
         status.addWidget(self.status_hint, 1)
         status.showMessage("Ready")
 
+        # Panel feedback (copy / open / reveal) → status bar. Panels stay
+        # controller-free: they emit `message`, the window decides where it goes.
+        for panel in (self.preview_panel, self.manifest_panel, self.shot_list_panel):
+            panel.message.connect(
+                lambda text: self.statusBar().showMessage(text, 4000)
+            )
+
         # Central controller: dependency injection + signal routing
         self.controller = MainController(self, reader=reader, assembler=assembler)
         self.controller.connect()

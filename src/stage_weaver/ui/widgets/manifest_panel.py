@@ -11,10 +11,12 @@ publish root and the leaf name stay readable.
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QModelIndex, QPoint, Qt, Signal
+from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (
     QHeaderView,
     QLabel,
+    QMenu,
     QStyledItemDelegate,
     QTableView,
     QVBoxLayout,
@@ -34,6 +36,9 @@ HINT_NO_SHOT = "Select a shot to load its asset manifest"
 
 class ManifestPanel(QWidget):
     """Center pane: manifest table + ActionBar at bottom."""
+
+    #: Transient user feedback → main window status bar.
+    message = Signal(str)
 
     def __init__(self, reader=None, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -75,6 +80,10 @@ class ManifestPanel(QWidget):
         self._badge_delegate = _BadgeDelegate(self.table)
         self.table.setItemDelegateForColumn(4, self._badge_delegate)
         self.table.setItemDelegateForColumn(5, _PathDelegate(self.table))
+
+        # Same right-click affordance as the preview tree (copy what's shown).
+        self.table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.table.customContextMenuRequested.connect(self._on_context_menu_requested)
         layout.addWidget(self.table, stretch=1)
 
         self.placeholder = QLabel(HINT_NO_SHOT)
@@ -108,6 +117,50 @@ class ManifestPanel(QWidget):
         self.placeholder.setVisible(
             self.model.rowCount() == 0 and not self._shot_loaded
         )
+
+    # ── Context menu (copy) ───────────────────────────────────
+
+    def _on_context_menu_requested(self, pos: QPoint) -> None:
+        index = self.table.indexAt(pos)
+        if not index.isValid():
+            return
+        self.build_context_menu(index).exec(
+            self.table.viewport().mapToGlobal(pos)
+        )
+
+    def build_context_menu(self, index: QModelIndex) -> QMenu:
+        """Right-click menu for one manifest row (test seam for its actions)."""
+        menu = QMenu(self.table)
+        row = index.row()
+        ref = self.model.ref_at(row)
+
+        name_act = menu.addAction("Copy Asset Name")
+        name_act.setEnabled(ref is not None)
+        name_act.triggered.connect(lambda: self.copy_asset_name(row))
+
+        path_act = menu.addAction("Copy File Path")
+        # Seeded rows can carry no file at all — don't offer a dead copy.
+        path_act.setEnabled(bool(ref and ref.file_path))
+        path_act.triggered.connect(lambda: self.copy_file_path(row))
+        return menu
+
+    def copy_asset_name(self, row: int) -> str:
+        ref = self.model.ref_at(row)
+        text = ref.name if ref else ""
+        if text:
+            self._copy(text)
+        return text
+
+    def copy_file_path(self, row: int) -> str:
+        ref = self.model.ref_at(row)
+        text = ref.file_path if ref else ""
+        if text:
+            self._copy(text)
+        return text
+
+    def _copy(self, text: str) -> None:
+        QGuiApplication.clipboard().setText(text)
+        self.message.emit(f"Copied: {text}")
 
 
 class _PathDelegate(QStyledItemDelegate):

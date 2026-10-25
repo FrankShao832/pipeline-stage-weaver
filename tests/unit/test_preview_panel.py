@@ -44,20 +44,24 @@ def test_tree_root_is_the_file_row(panel: PreviewPanel):
     assert panel.model.rowCount(root) == 2
 
 
+def _actions(menu):
+    """Real actions only — QMenu separators always report enabled."""
+    return [action for action in menu.actions() if not action.isSeparator()]
+
+
 def test_context_menu_has_both_copy_actions(panel: PreviewPanel):
+    # The full menu shape (incl. open/reveal) lives in test_panel_menus.py.
     menu = panel.build_context_menu(panel.model.index(0, 0))
-    assert [action.text() for action in menu.actions()] == [
-        "Copy Prim Path",
-        "Copy File Path",
-    ]
-    assert all(action.isEnabled() for action in menu.actions())
+    texts = [action.text() for action in _actions(menu)]
+    assert texts[:2] == ["Copy Prim Path", "Copy File Path"]
+    assert all(action.isEnabled() for action in _actions(menu)[:2])
 
 
 def test_empty_grid_menu_is_disabled(qtbot):
     widget = PreviewPanel()
     qtbot.addWidget(widget)
     menu = widget.build_context_menu(widget.model.index(0, 0))
-    assert not any(action.isEnabled() for action in menu.actions())
+    assert not any(action.isEnabled() for action in _actions(menu))
 
 
 def test_actions_copy_prim_path_and_file_path(

@@ -1,17 +1,20 @@
 """Shot list panel — right pane.
 
 Show/Seq filters + search + shot list table (DB driven via catalog reader).
+Right-click a shot to copy its name or its show/seq/shot path.
 """
 
 from __future__ import annotations
 
-from PySide6.QtCore import QModelIndex, Qt, Signal
+from PySide6.QtCore import QModelIndex, QPoint, Qt, Signal
+from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (
     QComboBox,
     QHBoxLayout,
     QHeaderView,
     QLabel,
     QLineEdit,
+    QMenu,
     QTableView,
     QVBoxLayout,
     QWidget,
@@ -32,6 +35,8 @@ class ShotListPanel(QWidget):
 
     shot_selected = Signal(str, str, str)
     filters_changed = Signal(str, str)
+    #: Transient user feedback → main window status bar.
+    message = Signal(str)
 
     def __init__(self, reader, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -85,6 +90,9 @@ class ShotListPanel(QWidget):
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
         header.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
+        # Same right-click affordance as the other two panes.
+        self.table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.table.customContextMenuRequested.connect(self._on_context_menu_requested)
         layout.addWidget(self.table, stretch=1)
 
         # Wire up
@@ -107,6 +115,48 @@ class ShotListPanel(QWidget):
         index = self.table.currentIndex()
         shot = self.model.shot_at(index.row()) or {}
         return show, seq, shot.get("name", "")
+
+    # ── Context menu (copy) ───────────────────────────────────
+
+    def _on_context_menu_requested(self, pos: QPoint) -> None:
+        index = self.table.indexAt(pos)
+        if not index.isValid():
+            return
+        self.build_context_menu(index).exec(
+            self.table.viewport().mapToGlobal(pos)
+        )
+
+    def build_context_menu(self, index: QModelIndex) -> QMenu:
+        """Right-click menu for one shot row (test seam for its actions)."""
+        menu = QMenu(self.table)
+        shot = self.model.shot_at(index.row())
+        enabled = shot is not None
+
+        name_act = menu.addAction("Copy Shot Name")
+        name_act.setEnabled(enabled)
+        name_act.triggered.connect(self.copy_shot_name)
+
+        ref_act = menu.addAction("Copy Show / Seq / Shot")
+        ref_act.setEnabled(enabled)
+        ref_act.triggered.connect(self.copy_shot_reference)
+        return menu
+
+    def copy_shot_name(self) -> str:
+        _show, _seq, shot = self.current_selection()
+        if shot:
+            self._copy(shot)
+        return shot
+
+    def copy_shot_reference(self) -> str:
+        show, seq, shot = self.current_selection()
+        text = "/".join(part for part in (show, seq, shot) if part)
+        if shot and text:
+            self._copy(text)
+        return text
+
+    def _copy(self, text: str) -> None:
+        QGuiApplication.clipboard().setText(text)
+        self.message.emit(f"Copied: {text}")
 
     def navigate_to(self, show: str, seq: str, shot: str) -> bool:
         """Programmatic navigation (session restore / deep links).
