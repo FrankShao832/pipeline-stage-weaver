@@ -86,6 +86,27 @@ def test_assemble_stage_shape_and_rule1(service, tmp_publish_root):
         assert prim.GetTypeName() == "Cube", f"{name} type overridden"
 
 
+def test_assemble_authors_canonical_default_prim(service, tmp_publish_root):
+    """defaultPrim must be the root-level container name, not a prim path.
+
+    USD requires a root-level name; `SetDefaultPrim(<nested prim>)` silently
+    authors "/Shot/<shot>" instead, which breaks `@file@<defaultPrim>`
+    references and usdz packaging (decided 2026-10-24, option b).
+    """
+    _place_city_0010_assets(tmp_publish_root)
+    spec = AssemblySpec(show="CyberPunk", seq="seq001_city", shot="cy_city_0010")
+    result = service.assemble(spec)
+
+    stage = Usd.Stage.Open(str(result.output_path))
+    default_prim = stage.GetRootLayer().defaultPrim
+    assert default_prim == "Shot"
+    assert "/" not in default_prim  # a path here means pxr got a nested prim
+    # …and the stage shape is unchanged: /Shot/<shot>/<asset>.
+    assert stage.GetDefaultPrim().GetPath().pathString == "/Shot"
+    root = stage.GetPrimAtPath("/Shot/cy_city_0010")
+    assert root.IsValid() and root.GetTypeName() == ""
+
+
 def test_assemble_missing_assets_still_succeeds(service):
     """No files on disk → all missing, but stage is created (empty) and saved."""
     spec = AssemblySpec(show="CyberPunk", seq="seq001_city", shot="cy_city_0010")

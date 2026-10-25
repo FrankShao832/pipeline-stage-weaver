@@ -34,7 +34,7 @@ from stage_weaver.core.services.history_service import (
 from stage_weaver.core.services.pin_service import PinService
 from stage_weaver.core.services.shot_query_service import ShotQueryService
 from stage_weaver.core.usd.composition import add_reference, set_variant
-from stage_weaver.core.usd.path_utils import asset_prim_path, shot_prim_path
+from stage_weaver.core.usd.path_utils import SHOT_ROOT_PRIM, asset_prim_path, shot_prim_path
 from stage_weaver.core.usd.stage_factory import (
     create_stage_atomic,
     publish_atomic,
@@ -91,9 +91,19 @@ class AssemblyService:
         out_path = shot_output_path(
             spec.show, spec.seq, spec.shot, self.publish_root
         )
+        # defaultPrim anchors on the CONTAINER (/Shot), not on the shot prim:
+        # USD requires defaultPrim to be a root-level name, and authoring it on
+        # a nested prim yields "@file@<defaultPrim>"-hostile output. The shot
+        # prim below is created typeless by add_reference(), so the stage shape
+        # is unchanged (/Shot/<shot>/<asset>).
         stage, tmp_path = create_stage_atomic(
-            out_path, root_prim=str(shot_prim_path(spec.shot))
+            out_path, root_prim=SHOT_ROOT_PRIM
         )
+        # Define the (typeless) shot prim up front rather than letting the
+        # first add_reference() create it: a shot whose refs are ALL missing
+        # still publishes a stage where /Shot/<shot> resolves, so downstream
+        # `@file@</Shot/<shot>` references keep working (rule #1: no type).
+        stage.DefinePrim(str(shot_prim_path(spec.shot)))
 
         # 5. Add references + apply variants for every resolvable asset.
         for ref, rp in resolved:
