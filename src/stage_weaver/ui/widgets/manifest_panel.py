@@ -68,13 +68,14 @@ class ManifestPanel(QWidget):
 
         header = self.table.horizontalHeader()
         header.setStretchLastSection(False)
-        # Name | Type | Version | Latest | Status → size to content,
-        # Path → takes the remaining width (the one stretchable column).
+        # Type | Version | Latest | Status → size to content;
+        # Name + Path → SHARE the slack. Two stretch columns keep the table
+        # fully fluid: at the widest they both grow, at the narrowest they
+        # elide instead of pushing a horizontal scrollbar (2026-10-24).
         for col in (1, 2, 3, 4):
             header.setSectionResizeMode(col, QHeaderView.ResizeMode.ResizeToContents)
-        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Interactive)
+        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         header.setSectionResizeMode(5, QHeaderView.ResizeMode.Stretch)
-        self.table.setColumnWidth(0, 190)
 
         # Delegate for Status column → colored badge; Path → middle elide.
         self._badge_delegate = _BadgeDelegate(self.table)

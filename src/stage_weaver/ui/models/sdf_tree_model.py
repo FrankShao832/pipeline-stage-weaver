@@ -165,7 +165,9 @@ class SdfTreeModel(QAbstractItemModel):
             # PrimTypeInfo is read at build time into _Node; paint never
             # touches pxr (segfault rule, 2026-08-17).
             label = node.type_name or "-"
-            return f"{label}  [ref]" if node.is_ref else label
+            # Compact marker (single space): the Type column is fixed-width so
+            # every spare pixel goes to the prim name column instead.
+            return f"{label} [ref]" if node.is_ref else label
         if role == Qt.ItemDataRole.ToolTipRole:
             return node.tooltip
         return None

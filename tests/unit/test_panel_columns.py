@@ -22,7 +22,10 @@ from stage_weaver.core.services.mock_data import MockAssetCatalogReader  # noqa:
 from stage_weaver.ui.models.manifest_model import ManifestModel  # noqa: E402
 from stage_weaver.ui.models.shot_list_model import ShotListModel  # noqa: E402
 from stage_weaver.ui.widgets.manifest_panel import ManifestPanel  # noqa: E402
-from stage_weaver.ui.widgets.preview_panel import PreviewPanel  # noqa: E402
+from stage_weaver.ui.widgets.preview_panel import (  # noqa: E402
+    MIN_PANEL_WIDTH,
+    PreviewPanel,
+)
 from stage_weaver.ui.widgets.shot_list import ShotListPanel  # noqa: E402
 
 STRETCH = QHeaderView.ResizeMode.Stretch
@@ -50,15 +53,47 @@ def preview(qtbot, tmp_path: Path) -> PreviewPanel:
 def test_preview_header_policy(preview: PreviewPanel):
     header = preview.tree.header()
     assert header.sectionResizeMode(0) == STRETCH
+    # Type sizes to content ("Cube [ref]" stays whole) — the pane width, not
+    # the column, is what keeps prim names readable (see the min width below).
     assert header.sectionResizeMode(1) == CONTENT
     assert preview.tree.textElideMode() == Qt.TextElideMode.ElideRight
 
 
+def test_preview_panel_has_a_usability_floor(preview: PreviewPanel):
+    """The pane refuses to shrink below a name-readable width."""
+    assert preview.minimumWidth() == MIN_PANEL_WIDTH
+    preview.resize(120, 240)
+    preview.show()
+    assert preview.width() >= MIN_PANEL_WIDTH
+
+
 def test_preview_fits_without_horizontal_scroll(preview: PreviewPanel):
     """A stretch column means the tree never needs a horizontal scrollbar."""
-    preview.resize(320, 240)
+    preview.resize(MIN_PANEL_WIDTH, 240)
     preview.show()
     assert preview.tree.horizontalScrollBar().maximum() == 0
+
+
+def test_preview_ref_marker_is_compact(preview: PreviewPanel, tmp_path: Path):
+    """'Cube [ref]' — one space, so the marker costs a single space."""
+    usda = tmp_path / "refs.usda"
+    source = tmp_path / "src.usda"
+    src = Usd.Stage.CreateNew(str(source))
+    cube = UsdGeom.Cube.Define(src, "/asset")
+    src.SetDefaultPrim(cube.GetPrim())
+    src.GetRootLayer().Save()
+
+    stage = Usd.Stage.CreateNew(str(usda))
+    stage.DefinePrim("/Shot/shot_0010")
+    prim = stage.DefinePrim("/Shot/shot_0010/asset")
+    prim.GetReferences().AddReference(str(source))
+    stage.GetRootLayer().defaultPrim = "Shot"
+    stage.GetRootLayer().Save()
+
+    panel = PreviewPanel()
+    panel.set_stage(Usd.Stage.Open(str(usda)))
+    row = panel.model.index(0, 0, panel.model.index(0, 0))
+    assert panel.model.data(panel.model.index(row.row(), 1, panel.model.index(0, 0))) == "Cube [ref]"
 
 
 # ── Manifest ─────────────────────────────────────────────────
@@ -95,8 +130,11 @@ def test_manifest_no_wrap_and_one_stretch_column(manifest: ManifestPanel):
     table, header = manifest.table, manifest.table.horizontalHeader()
     assert table.wordWrap() is False
     assert table.textElideMode() == Qt.TextElideMode.ElideRight
-    assert header.stretchSectionCount() == 1
-    assert header.sectionResizeMode(5) == STRETCH  # Path absorbs the slack
+    # Name + Path both stretch: the table stays fluid at every window width
+    # instead of pushing a few-pixel horizontal scrollbar when narrow.
+    assert header.stretchSectionCount() == 2
+    assert header.sectionResizeMode(0) == STRETCH
+    assert header.sectionResizeMode(5) == STRETCH
     for col in (1, 2, 3, 4):
         assert header.sectionResizeMode(col) == CONTENT
 

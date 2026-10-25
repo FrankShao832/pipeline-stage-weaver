@@ -28,6 +28,9 @@ from stage_weaver.ui.models.sdf_tree_model import SdfTreeModel
 from stage_weaver.ui.styles.theme import Color
 
 PANEL_BG = Color.PANEL
+#: Floor for the pane: 20-character prim names ("cy_city_0010_lighting")
+#: stay readable here with the Type column at content width.
+MIN_PANEL_WIDTH = 330
 
 
 class PreviewPanel(QWidget):
@@ -58,12 +61,18 @@ class PreviewPanel(QWidget):
         self.tree.setHeaderHidden(False)
         self.tree.setUniformRowHeights(True)
         self.tree.setTextElideMode(Qt.TextElideMode.ElideRight)
-        # Column policy: prim name stretches, type sizes to content — so the
-        # pane never needs a horizontal scrollbar and "[ref]" stays readable.
+        # Column policy: prim name stretches, Type sizes to its content.
+        # NOTE (2026-10-24): a fixed-width Type column was tried and made
+        # elision WORSE — the real constraint is the pane width, not the
+        # column, so the pane gets a minimum instead (below) and Type keeps
+        # sizing to content ("Cube [ref]" stays whole).
         header = self.tree.header()
         header.setStretchLastSection(False)
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
+        # Below this the prim names elide into uselessness; the main window
+        # lays the three panes out with this floor in mind.
+        self.setMinimumWidth(MIN_PANEL_WIDTH)
         # Copying lives on the context menu: QTreeView already owns
         # double-click for expand/collapse, so a double-click copy would
         # fight that gesture (and stay undiscoverable).
