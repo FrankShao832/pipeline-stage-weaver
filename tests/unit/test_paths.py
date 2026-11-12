@@ -49,7 +49,7 @@ def test_resolve_state_db(tmp_path):
     db_file = root / "somewhere" / "asset.usd"
     db_file.parent.mkdir(parents=True)
     db_file.write_text("#usda 1.0\n")
-    ref = AssetRef(id=1, name="a", asset_type="comp", file_path=str(db_file), version_num=3)
+    ref = AssetRef(id=1, name="a", department="comp", file_path=str(db_file), version_num=3)
     r = resolve_asset_path(ref, "CyberPunk", publish_root=root)
     assert r.source == "db"
     assert r.exists is True
@@ -61,7 +61,7 @@ def test_resolve_state_canonical(tmp_path):
     canon.parent.mkdir(parents=True)
     canon.write_text("#usda 1.0\n")
     ref = AssetRef(
-        id=1, name="cy_city_0010_comp", asset_type="comp",
+        id=1, name="cy_city_0010_comp", department="comp",
         file_path="/publish/cyberpunk/city/v003/stale.usd",  # old seeded format, missing
         version_num=3,
     )
@@ -73,7 +73,7 @@ def test_resolve_state_canonical(tmp_path):
 def test_resolve_state_missing(tmp_path):
     root = tmp_path / "publish"
     ref = AssetRef(
-        id=1, name="ghost", asset_type="fx",
+        id=1, name="ghost", department="fx",
         file_path="/publish/cyberpunk/city/v001/ghost.usd",
         version_num=1,
     )

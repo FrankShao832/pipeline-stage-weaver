@@ -8,7 +8,7 @@ Column names verified against information_schema on 2026-08-16:
     sequences:      id, show_id, name, code, description, created_at
     shots:          id, sequence_id, name, code, frame_start, frame_end,
                     description, created_at
-    assets:         id, shot_id, name, asset_type, dcc_type, status,
+    assets:         id, shot_id, name, department, dcc_type, status,
                     file_path, metadata_json, created_by, created_at, updated_at
     asset_versions: id, asset_id, version_num, file_path, publish_note,
                     status, created_by, created_at

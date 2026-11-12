@@ -15,7 +15,7 @@ class AssetRef:
 
     id: int
     name: str
-    asset_type: str
+    department: str
     file_path: str
     version_num: int
     status: str = "published"

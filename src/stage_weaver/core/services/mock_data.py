@@ -168,7 +168,7 @@ class MockAssetCatalogReader:
                 AssetRef(
                     id=self._ensure_asset_id(shot_code, name),
                     name=name,
-                    asset_type=atype,
+                    department=atype,
                     file_path=f"/publish/mock/{name}/v{nvers:03d}/{name}_v{nvers:03d}.usd",
                     version_num=nvers,
                     shot_id=shot_id,

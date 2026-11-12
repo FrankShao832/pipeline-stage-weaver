@@ -102,7 +102,7 @@ class PostgresAssetCatalogReader:
                     self._assets.c.id,
                     self._assets.c.shot_id,
                     self._assets.c.name,
-                    self._assets.c.asset_type,
+                    self._assets.c.department,
                     self._assets.c.created_by,
                 )
                 .where(self._assets.c.shot_id == shot_id)
@@ -191,7 +191,7 @@ class PostgresAssetCatalogReader:
         return AssetRef(
             id=asset["id"],
             name=asset["name"],
-            asset_type=asset["asset_type"],
+            department=asset["department"],
             file_path=file_path or "",
             version_num=version_num,
             shot_id=asset["shot_id"],

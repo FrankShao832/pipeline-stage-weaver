@@ -15,7 +15,7 @@ def _ref(name: str, version: int, file_path: str | None = None) -> AssetRef:
     return AssetRef(
         id=hash(name) % 100000,
         name=name,
-        asset_type="comp",
+        department="comp",
         file_path=file_path or f"/publish/mock/{name}/v{version:03d}/x.usd",
         version_num=version,
     )

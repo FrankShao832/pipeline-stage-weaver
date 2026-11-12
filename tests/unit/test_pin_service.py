@@ -11,7 +11,7 @@ def _ref(name="cy_city_0010_comp", version=3, asset_id=1):
     return AssetRef(
         id=asset_id,
         name=name,
-        asset_type="comp",
+        department="comp",
         file_path="/publish/mock/none.usd",
         version_num=version,
     )

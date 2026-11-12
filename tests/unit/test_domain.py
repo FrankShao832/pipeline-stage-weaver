@@ -14,7 +14,7 @@ def _ref(name: str = "cy_city_0010_comp", version: int = 3) -> AssetRef:
     return AssetRef(
         id=1,
         name=name,
-        asset_type="comp",
+        department="comp",
         file_path=f"/mock/publish/{name}/v{version:03d}/{name}_v{version:03d}.usd",
         version_num=version,
     )
@@ -23,7 +23,7 @@ def _ref(name: str = "cy_city_0010_comp", version: int = 3) -> AssetRef:
 def test_asset_ref_fields():
     ref = _ref()
     assert ref.name == "cy_city_0010_comp"
-    assert ref.asset_type == "comp"
+    assert ref.department == "comp"
     assert ref.version_num == 3
     assert ref.exists_on_disk is False  # mock path does not exist
 

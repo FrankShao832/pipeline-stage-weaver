@@ -103,7 +103,7 @@ def _ref(name: str, version: int, file_path: str) -> AssetRef:
     return AssetRef(
         id=hash(name) % 100000,
         name=name,
-        asset_type="comp",
+        department="comp",
         file_path=file_path,
         version_num=version,
     )

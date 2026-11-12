@@ -79,7 +79,7 @@ class ManifestModel(QAbstractTableModel):
             if col == 0:
                 return ref.name
             if col == 1:
-                return ref.asset_type
+                return ref.department
             if col == 2:
                 return f"v{ref.version_num:03d}"
             if col == 3:
