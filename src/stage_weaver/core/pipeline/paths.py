@@ -68,7 +68,10 @@ def resolve_asset_path(
     3. neither exists                   → source="missing" (recorded, not fatal)
     """
     db_path = Path(ref.file_path)
-    if db_path.exists():
+    # ``Path("")`` is ``"."`` and *exists*, so an empty path (an asset with no
+    # USD publish — see asset_reader.pick_reference) must not reach pxr as a
+    # relative directory: that is how a shot ends up referencing itself.
+    if ref.file_path and db_path.exists():
         return ResolvedPath(path=db_path, source="db")
 
     canon = canonical_asset_path(show, ref.name, ref.version_num, publish_root)

@@ -13,13 +13,81 @@ Schema compat check is defensive per ADR-002:
 
 from __future__ import annotations
 
-from typing import Optional, Protocol
+import os
+from typing import Iterable, Optional, Protocol
 
 from sqlalchemy import MetaData, Table, and_, func, select, text
 
 from config.settings import get_settings
 from stage_weaver.core.domain.assembly import AssetRef
 from stage_weaver.dal.database import connect, engine, is_db_available
+
+
+# ── Which publish is a *reference*? ─────────────────────
+#
+# Assembly references are USD only. The catalog records every publish of an
+# asset, and the newest row in a stream is not necessarily USD: a Houdini scene
+# (.hip) or a Maya scene (.ma) lands in the same stream as the caches. On
+# 2026-11-28 re_test_001_fx's newest row *was* a .hip (script v004) while the
+# USD cache sat one row below — the reader took max(version_num) and the
+# assembler would have written a USD reference to a .hip, failing later in
+# usdview instead of here. So the reader picks the newest row that is USD.
+#
+# When a stream holds no USD at all the asset is reported as missing
+# (version_num 0, empty path) — the assembly status then says "missing", which
+# is true and visible, rather than referencing a file the runtime cannot read.
+USD_EXTENSIONS = frozenset({".usd", ".usda", ".usdc", ".usdz"})
+
+
+def is_usd_path(path: Optional[str]) -> bool:
+    """True when *path* names a USD file (case-insensitive extension)."""
+    return os.path.splitext(path or "")[1].lower() in USD_EXTENSIONS
+
+
+def pick_latest_usd(rows: Iterable) -> Optional[tuple[int, str]]:
+    """Newest ``(version_num, file_path)`` pair whose file is USD.
+
+    ``rows`` is anything exposing ``version_num`` / ``file_path`` (SQLAlchemy
+    Row, namedtuple, dict-like). Ordering is enforced here, newest first, so the
+    rule is testable without a database.
+    """
+    candidates: list[tuple[int, str]] = []
+    for row in rows:
+        if isinstance(row, dict):
+            version_num, file_path = row["version_num"], row["file_path"]
+        else:
+            version_num, file_path = row.version_num, row.file_path
+        if is_usd_path(file_path):
+            candidates.append((version_num or 0, file_path))
+    if not candidates:
+        return None
+    return max(candidates, key=lambda c: c[0])
+
+
+def _pair(row) -> tuple[int, str]:
+    if isinstance(row, dict):
+        return (row["version_num"] or 0, row["file_path"] or "")
+    return (row.version_num or 0, row.file_path or "")
+
+
+def pick_reference(rows: Iterable) -> tuple[int, str]:
+    """``(version_num, file_path)`` for one asset's reference.
+
+    Newest USD publish wins. A stream with no USD at all (a comp department
+    that only ever published .nk, say) keeps its newest version *number* — the
+    canonical fallback resolves by version, and the artist still needs to see
+    which version the stream is on — but the path comes back empty. Empty means
+    "no readable reference": ``resolve_asset_path`` treats it as missing
+    instead of handing pxr a scene file with a USD extension.
+    """
+    rows = list(rows)
+    usd = pick_latest_usd(rows)
+    if usd is not None:
+        return usd
+    if not rows:
+        return (0, "")
+    version_num = max(_pair(r)[0] for r in rows)
+    return (version_num, "")
 
 
 class AssetCatalogReader(Protocol):
@@ -95,7 +163,7 @@ class PostgresAssetCatalogReader:
             return [dict(r._mapping) for r in conn.execute(stmt)]
 
     def list_assets(self, shot_id: int) -> list[AssetRef]:
-        """Assets of a shot, each at its latest approved/any version."""
+        """Assets of a shot, each at its newest USD publish (see pick_latest_usd)."""
         with connect() as conn:
             stmt = (
                 select(
@@ -175,7 +243,7 @@ class PostgresAssetCatalogReader:
     # ── Internals ───────────────────────────────────────────
 
     def _ref_with_latest(self, conn, asset: dict) -> AssetRef:
-        """Build AssetRef from an asset row + its latest version row."""
+        """Build AssetRef from an asset row + its newest *USD* version row."""
         stmt = (
             select(
                 self._versions.c.version_num,
@@ -183,11 +251,14 @@ class PostgresAssetCatalogReader:
             )
             .where(self._versions.c.asset_id == asset["id"])
             .order_by(self._versions.c.version_num.desc())
-            .limit(1)
         )
-        latest = conn.execute(stmt).first()
-        version_num = latest.version_num if latest else 0
-        file_path = latest.file_path if latest else asset.get("file_path", "")
+        version_num, file_path = pick_reference(conn.execute(stmt))
+        if not file_path:
+            # No USD publish: fall back to a USD path on the asset row itself
+            # (legacy catalogs), which then resolves db → canonical → missing.
+            legacy = asset.get("file_path", "")
+            if is_usd_path(legacy):
+                file_path = legacy
         return AssetRef(
             id=asset["id"],
             name=asset["name"],

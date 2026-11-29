@@ -71,9 +71,17 @@ def test_list_assets_by_shot(pg_reader):
         "cy_city_0010_lighting",
         "cy_city_0010_fx",
     }
-    for ref in refs:
-        assert ref.version_num >= 1
-        assert ref.file_path
+    by_name = {r.name: r for r in refs}
+    # USD publishes are the only readable references: fx and lighting have
+    # .usd rows, so they carry a path.
+    for name in ("cy_city_0010_fx", "cy_city_0010_lighting"):
+        assert by_name[name].version_num >= 1
+        assert by_name[name].file_path.endswith(".usd")
+    # The seed comp stream only ever published .nk — no USD artifact exists, so
+    # the ref keeps its version number but offers no path (2026-11-28 rule).
+    comp = by_name["cy_city_0010_comp"]
+    assert comp.version_num == 3
+    assert comp.file_path == ""
 
 
 def test_get_latest_version(pg_reader):

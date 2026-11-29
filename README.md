@@ -92,7 +92,7 @@ Python 3.11 · usd-core 26.8 · PySide6 6.11.1 · SQLAlchemy 2.0 · PostgreSQL 1
 ## 回归
 
 ```bash
-./env/bin/python -m pytest tests/ -q        # 164 passed（unit + integration）
+./env/bin/python -m pytest tests/ -q        # 184 passed（unit + integration）
 ./env/bin/stage-weaver --smoke-test         # GUI 冒烟 exit 0
 ./env/bin/python scripts/verify_resolve_states.py   # 路径三态
 ```
