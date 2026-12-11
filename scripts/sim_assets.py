@@ -43,6 +43,13 @@ _COLOR_BY_TYPE = {
     "lighting": (1.00, 0.82, 0.25),
     "fx": (0.95, 0.35, 0.90),
 }
+# 按部门错开摆位：三个引用 prim 都按 version 偏移会叠在一起，
+# Solaris 视口里糊成一坨，看不出这是三个部门的资产。
+_OFFSET_BY_TYPE = {
+    "comp": (-2.0, 0.0, 0.0),
+    "fx": (0.0, 0.0, 0.0),
+    "lighting": (2.0, 0.0, 0.0),
+}
 _LOOK_VARIANTS = {"red": (0.95, 0.15, 0.15), "blue": (0.15, 0.35, 0.95), "green": (0.15, 0.85, 0.30)}
 
 # 内嵌 fallback 清单（仅当 DB 与 Mock 都不可用时）: (show, seq, shot, name, type, max_version)
@@ -79,7 +86,7 @@ def _collect_from_mock() -> list[tuple[str, str, str, str, str, int]]:
             for shot in reader.list_shots(show_name, seq_name):
                 refs = reader.list_assets_by_shot(show_name, seq_name, shot["name"])
                 for ref in refs:
-                    out.append((show_name, seq_name, shot["name"], ref.name, ref.asset_type, ref.version_num))
+                    out.append((show_name, seq_name, shot["name"], ref.name, ref.department, ref.version_num))
     return out
 
 
@@ -99,7 +106,7 @@ def _collect_from_db() -> list[tuple[str, str, str, str, str, int]] | None:
                     reader._sequences.c.name.label("seq_name"),
                     reader._shots.c.name.label("shot_name"),
                     reader._assets.c.name.label("asset_name"),
-                    reader._assets.c.asset_type,
+                    reader._assets.c.department.label("department"),
                     func.max(reader._versions.c.version_num).label("max_ver"),
                 )
                 .join(reader._sequences, reader._sequences.c.show_id == reader._shows.c.id)
@@ -111,13 +118,13 @@ def _collect_from_db() -> list[tuple[str, str, str, str, str, int]] | None:
                     reader._sequences.c.name,
                     reader._shots.c.name,
                     reader._assets.c.name,
-                    reader._assets.c.asset_type,
+                    reader._assets.c.department,
                 )
                 .order_by(reader._shows.c.name, reader._assets.c.name)
             )
             rows = [r._mapping for r in conn.execute(stmt)]
         return [
-            (r["show_name"], r["seq_name"], r["shot_name"], r["asset_name"], r["asset_type"], r["max_ver"])
+            (r["show_name"], r["seq_name"], r["shot_name"], r["asset_name"], r["department"], r["max_ver"])
             for r in rows
         ]
     except Exception:
@@ -152,6 +159,8 @@ def _add_variant_look(stage: Usd.Stage, prim: Usd.Prim) -> None:
                 "displayColor", Sdf.ValueTypeNames.Color3fArray
             )
             pv.Set([color])
+    # 显式选一个默认变体（blue）：文件一打开就有颜色，切到 red 必然可见变化。
+    vs.SetVariantSelection("blue")
 
 
 def make_asset_file(root: Path, show: str, name: str, asset_type: str, version: int) -> Path:
@@ -164,16 +173,19 @@ def make_asset_file(root: Path, show: str, name: str, asset_type: str, version: 
     schema = geom_cls.Define(stage, f"/{name}")
     prim = schema.GetPrim()
     stage.SetDefaultPrim(prim)  # 引用通过 <defaultPrim> 解析
-    schema.AddTranslateOp().Set((0.0, 0.0, float(version) * 0.5))
+    dx, dy, dz = _OFFSET_BY_TYPE.get(asset_type, (0.0, 0.0, 0.0))
+    schema.AddTranslateOp().Set((dx, dy, dz + float(version) * 0.5))
 
-    # 基础 displayColor（按部门配色）
-    base_color = _COLOR_BY_TYPE.get(asset_type, (0.6, 0.6, 0.6))
-    pv = UsdGeom.PrimvarsAPI(prim).CreatePrimvar(
-        "displayColor", Sdf.ValueTypeNames.Color3fArray
-    )
-    pv.Set([base_color])
+    # 只有没有 variantSet 的资产才写 prim 级基础色：本地意见强于变体，
+    # comp/fx 若也写在这里，切 look 颜色不会变（2026-11-23 实测）。
+    if asset_type == "lighting":
+        base_color = _COLOR_BY_TYPE.get(asset_type, (0.6, 0.6, 0.6))
+        pv = UsdGeom.PrimvarsAPI(prim).CreatePrimvar(
+            "displayColor", Sdf.ValueTypeNames.Color3fArray
+        )
+        pv.Set([base_color])
 
-    # 部分资产（非 lighting）带 variantSet 'look' —— lighting 保持纯几何
+    # comp/fx 带 variantSet 'look' —— 颜色只存在于变体分支里
     if asset_type != "lighting":
         _add_variant_look(stage, prim)
 
