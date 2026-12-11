@@ -29,6 +29,18 @@ if str(ROOT) not in sys.path:
 from stage_weaver import __version__  # noqa: E402
 
 
+def default_reader():
+    """Catalog reader for a GUI launch: PostgreSQL when reachable, Mock otherwise.
+
+    The factory already mirrors the Asset Manager pattern (DB ↔ Mock) and
+    falls back to Mock on its own. Hard-wiring Mock here made a desktop launch
+    show fake publish paths while the real catalog was available.
+    """
+    from stage_weaver.dal.asset_reader import create_asset_reader
+
+    return create_asset_reader(prefer_db=True)
+
+
 def run_gui(smoke_test: bool = False, reader=None) -> int:
     """Launch the StageWeaver GUI (standalone Qt process)."""
     from PySide6.QtCore import QTimer
@@ -37,10 +49,7 @@ def run_gui(smoke_test: bool = False, reader=None) -> int:
     from stage_weaver.ui.main_window import MainWindow
 
     if reader is None:
-        # P1: UI is driven by Mock data until P3 connects PostgreSQL.
-        from stage_weaver.core.services.mock_data import MockAssetCatalogReader
-
-        reader = MockAssetCatalogReader()
+        reader = default_reader()
 
     app = QApplication(sys.argv)
     window = MainWindow(reader=reader)
