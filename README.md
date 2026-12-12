@@ -96,3 +96,7 @@ Python 3.11 · usd-core 26.8 · PySide6 6.11.1 · SQLAlchemy 2.0 · PostgreSQL 1
 ./env/bin/stage-weaver --smoke-test         # GUI 冒烟 exit 0
 ./env/bin/python scripts/verify_resolve_states.py   # 路径三态
 ```
+
+## 许可
+
+MIT License — 见 [LICENSE](LICENSE)。
