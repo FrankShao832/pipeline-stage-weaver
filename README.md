@@ -55,17 +55,12 @@ v###+latest 指针或 DB 清单解析。
 **Open DCC**：优先经 pipeline_hatch 配置解析 DCC 可执行并启动；
 无 hatch 配置 / DCC 不可用则降级——复制 pxr quick-check 命令到剪贴板。
 
-## 文档
-
-- **[架构设计文档](docs/architecture.md)** — 分层设计、数据流、ADR-001~004、装配规则（已含实现对照）
-- **[开发计划书](docs/development-plan.md)** — P0–P5 窗口期蓝本
-- **[开发进度日志](docs/progress.md)** — 各阶段完成项 / 验收 / 决策点
+> 过程文档（架构设计、开发计划、进度日志、验收截图）保留在本地、不入库；本仓库只含可运行代码。
 
 ## 目录结构
 
 ```
 config/     # 设置（DB / 发布根 / sim 根）
-docs/       # 架构 / 计划 / 进度 + screenshots/ 验收截图
 launcher/   # 跨平台桌面启动壳（.app / .desktop / .bat → launch.py）
 scripts/    # 模拟数据生成 / 批量装配 / 冒烟 / 截图
 src/stage_weaver/

@@ -29,3 +29,12 @@ env/
 
 # conda temp
 condaenv.*.requirements.txt
+
+# ── 过程文档（计划书 / 进度日志 / 验收截图）：本地保留，不进库 ──
+/docs/
+
+# ── 一次性探索脚本（验收截图 / 跨 DCC 冒烟 / 里程碑样例） ──────
+/scripts/screenshot_*.py
+/scripts/smoke_maya_check*.py
+/scripts/smoke_usd_compat.py
+/scripts/make_sample_w24.py
