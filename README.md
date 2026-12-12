@@ -4,16 +4,16 @@
 
 **版本正确性控制台**，不是 DCC 面板。主用户：Layout + Lighting 艺术家；TD 管家维护装配规则 / 版本冲突 / 批量更新。
 
-**状态：v2.0.0**（P0–P5 全阶段完成，2026-09-08 定版）。
+**状态：v2.2.0**（GUI 装配控制台 + 无头 CLI 双入口，2026-12-11 定版）。
 
 ## 快速开始
 
 ```bash
 # 环境（已建）：项目内 conda env，Python 3.11 + usd-core 26.8
-# 位置：/Volumes/Development/tools/usd/stage_weaver（macOS）/ /srv/share/dev/tools/usd/stage_weaver（Linux）
-cd /Volumes/Development/tools/usd/stage_weaver
+# 本仓不附带 env/，重建见 environment.yml
+cd <项目根>   # 示例：/Volumes/Development/tools/usd/stage_weaver
 
-# 安装（开发模式；env/ 不入库，重建见 environment.yml）
+# 安装（开发模式）
 ./env/bin/python -m pip install -e .
 
 # GUI（装配控制台：PathBar + 三分栏 + 操作栏）
@@ -52,7 +52,7 @@ v###+latest 指针或 DB 清单解析。
 4. **左栏 Preview**：装配产物的 Sdf 结构树
 5. **操作栏**：Assemble（真引擎装配）| Update Version | Open DCC | View References（TD）| History
 
-**Open DCC**（v2.0.0）：优先经 pipeline_hatch 配置解析 DCC 可执行并启动；
+**Open DCC**：优先经 pipeline_hatch 配置解析 DCC 可执行并启动；
 无 hatch 配置 / DCC 不可用则降级——复制 pxr quick-check 命令到剪贴板。
 
 ## 文档
@@ -60,20 +60,20 @@ v###+latest 指针或 DB 清单解析。
 - **[架构设计文档](docs/architecture.md)** — 分层设计、数据流、ADR-001~004、装配规则（已含实现对照）
 - **[开发计划书](docs/development-plan.md)** — P0–P5 窗口期蓝本
 - **[开发进度日志](docs/progress.md)** — 各阶段完成项 / 验收 / 决策点
-- 决策过程存档：`memory/2026-08-09/stage-weaver-planning.md`
 
 ## 目录结构
 
 ```
 config/     # 设置（DB / 发布根 / sim 根）
 docs/       # 架构 / 计划 / 进度 + screenshots/ 验收截图
+launcher/   # 跨平台桌面启动壳（.app / .desktop / .bat → launch.py）
 scripts/    # 模拟数据生成 / 批量装配 / 冒烟 / 截图
 src/stage_weaver/
   core/     # ══ 引擎（无头，零 Qt）══：domain / services / usd / pipeline
   dal/      # ══ 数据访问 ══：只读 asset_manager 库 + 写 stage_weaver schema
   controller/  # 信号路由（PathBar / 三栏 / 操作栏）
   ui/       # ══ Qt 界面 ══：PathBar + 三分栏 + 操作栏 + 状态徽标
-tests/      # unit（14 文件）/ integration（5 文件，真库 / sim 数据）
+tests/      # unit（22 文件）/ integration（5 文件，真库 / sim 数据）
 ```
 
 ## 核心决策速览
@@ -92,7 +92,7 @@ Python 3.11 · usd-core 26.8 · PySide6 6.11.1 · SQLAlchemy 2.0 · PostgreSQL 1
 ## 回归
 
 ```bash
-./env/bin/python -m pytest tests/ -q        # 184 passed（unit + integration）
+./env/bin/python -m pytest tests/ -q        # 188 passed（unit + integration）
 ./env/bin/stage-weaver --smoke-test         # GUI 冒烟 exit 0
 ./env/bin/python scripts/verify_resolve_states.py   # 路径三态
 ```
