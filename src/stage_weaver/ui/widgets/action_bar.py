@@ -2,16 +2,16 @@
 
 Buttons: Assemble (primary) | Update Version | Open DCC | View References | History.
 View References is a TD feature, kept visually separated (pushed right).
+
+Styling lives in the theme (`QPushButton#primary` / plain `QPushButton`), not
+in per-widget stylesheets: an inline `setStyleSheet` on the button would
+shadow the app stylesheet *and* drop its :hover / :pressed rules — which is
+exactly how these buttons once lost their hover/press feedback.
 """
 
 from __future__ import annotations
 
 from PySide6.QtWidgets import QHBoxLayout, QPushButton, QWidget
-
-ASSEMBLE_BG = "#7ad0ac"
-ASSEMBLE_FG = "#10241c"
-BTN_FG = "#c6cfd8"
-BTN_BORDER = "#3a4450"
 
 
 class ActionBar(QWidget):
@@ -23,31 +23,17 @@ class ActionBar(QWidget):
         layout.setContentsMargins(0, 8, 0, 0)
         layout.setSpacing(8)
 
-        # Primary action
+        # Primary action — themed via QPushButton#primary (hover/pressed).
         self.btn_assemble = QPushButton("Assemble")
-        self.btn_assemble.setStyleSheet(
-            f"QPushButton {{ background: {ASSEMBLE_BG}; color: {ASSEMBLE_FG};"
-            f" border: none; padding: 6px 16px; font-weight: 600; }}"
-        )
+        self.btn_assemble.setObjectName("primary")
 
-        # Secondary actions
+        # Secondary actions — themed via the base QPushButton rules.
         self.btn_update = QPushButton("Update Version")
         self.btn_open_dcc = QPushButton("Open DCC")
 
         # TD features, pushed to the right
         self.btn_references = QPushButton("View References")
         self.btn_history = QPushButton("History")
-
-        for btn in (
-            self.btn_update,
-            self.btn_open_dcc,
-            self.btn_references,
-            self.btn_history,
-        ):
-            btn.setStyleSheet(
-                f"QPushButton {{ background: #232733; color: {BTN_FG};"
-                f" border: 1px solid {BTN_BORDER}; padding: 6px 12px; }}"
-            )
 
         layout.addWidget(self.btn_assemble)
         layout.addWidget(self.btn_update)

@@ -143,18 +143,27 @@ def _button_qss() -> str:
         background: {Color.CARD};
         border-color: {Color.ACCENT_DARK};
     }}
+    QPushButton:pressed {{
+        background: {Color.SELECT_BG};
+        border-color: {Color.ACCENT};
+    }}
     QPushButton:disabled {{
         color: {Color.TEXT_FAINT};
         background: {Color.PANEL};
+        border-color: {Color.DIVIDER};
     }}
     QPushButton#primary {{
-        background: {Color.ACCENT_DARK};
-        color: #0f1a14;
+        background: {Color.ACCENT};
+        color: #10241c;
         border: none;
+        padding: 6px 16px;
         font-weight: 600;
     }}
     QPushButton#primary:hover {{
-        background: {Color.ACCENT};
+        background: {Color.ACCENT_HOVER};
+    }}
+    QPushButton#primary:pressed {{
+        background: {Color.ACCENT_DARK};
     }}
     QPushButton#primary:disabled {{
         background: {Color.PANEL_ALT};
